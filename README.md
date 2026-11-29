@@ -112,6 +112,20 @@ pulling in `net-im/telegram-bot-api` by default (`USE="local-bot-api"`).
 emerge --ask net-im/telegram-rutracker-bot
 ```
 
+## mod-export-no-reencode
+
+[`media-sound/mod-export-no-reencode`](media-sound/mod-export-no-reencode) builds
+the standalone Python CLI and native Audacity 3 C++ module (`USE="+audacity-module"`)
+for [mod-export-no-reencode](https://github.com/vitaly-zdanevich/mod-export-no-reencode),
+which exports cuts and splits from Audacity via `ffmpeg -c copy` without re-encoding.
+
+```sh
+emerge --ask media-sound/mod-export-no-reencode
+```
+
+After installing, enable `mod-export-no-reencode` under Audacity 3's
+**Edit > Preferences > Modules** and restart Audacity.
+
 ## Provenance
 
 The initial files were copied from immutable Git commits:
