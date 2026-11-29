@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE pkgmetadata SYSTEM "https://www.gentoo.org/dtd/metadata.dtd">
+<pkgmetadata>
+	<maintainer type="person">
+		<email>zdanevich.vitaly@ya.ru</email>
+		<name>Vitaly Zdanevich</name>
+	</maintainer>
+	<use>
+		<flag name="audacity-module">Build and install the native Audacity 3 C++ module (mod-export-no-reencode.so)</flag>
+	</use>
+	<upstream>
+		<remote-id type="github">vitaly-zdanevich/mod-export-no-reencode</remote-id>
+	</upstream>
+</pkgmetadata>
