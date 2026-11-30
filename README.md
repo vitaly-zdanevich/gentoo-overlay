@@ -126,6 +126,26 @@ emerge --ask media-sound/mod-export-no-reencode
 After installing, enable `mod-export-no-reencode` under Audacity 3's
 **Edit > Preferences > Modules** and restart Audacity.
 
+## emerge-cool
+
+[`app-portage/emerge-cool`](app-portage/emerge-cool) installs
+[emerge-cool](https://github.com/vitaly-zdanevich/emerge-cool),
+which runs `emerge` on all CPU cores with a lower CPU clock cap,
+so a laptop does not overheat during long builds.
+
+```sh
+emerge --ask app-portage/emerge-cool
+```
+
+Run `emerge-cool` instead of `emerge`, and tune the cap in `/etc/emerge-cool.conf`.
+
+If the CPUs run above the cap during a build, the BIOS may have set the turbo activation ratio
+too low. The package also installs `turbo-activation-ratio`, which fixes it; enable it at boot:
+
+```sh
+rc-update add turbo-activation-ratio boot
+```
+
 ## Provenance
 
 The initial files were copied from immutable Git commits:
