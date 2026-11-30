@@ -8,11 +8,15 @@ precomputed source hash) so the edited source is what runs, then takes the
 box out of the children array and drops the blank row above the prompt.
 The file stays the same size.
 
+Minified names change on every release, so the patterns match the shape of
+the code, not the names.
+
 Usage: claude-code-drop-bottom-border.py path/to/claude
 Exit status: 0 patched or already patched, 2 the prompt was not found, 1 error.
 '''
 
 import os
+import re
 import struct
 import sys
 
@@ -20,27 +24,23 @@ TRAILER = b'\n---- Bun! ----\n'
 # Offsets is 32 bytes and the trailer is 16, and byte_count excludes both.
 GRAPH_TAIL = 48
 RECORD = 52
-NEEDLE = b'=e(g,{...$b,borderBottom:!1,width:"100%",borderText:'
-# One blank row above the prompt. Same length, so the executable does not grow.
-GAP_OLD = b'const fF=qs?0:1'
-GAP_NEW = b'const fF=0     '
 HAS_SOURCE_HASHES = 1 << 5
 
-assert len(GAP_OLD) == len(GAP_NEW)
-
-
-def is_ident_byte(byte):
-    return byte == ord('$') or byte == ord('_') or 48 <= byte <= 57 or 65 <= byte <= 90 or 97 <= byte <= 122
-
-
-def identifier_before(data, end):
-    start = end
-    while start > 0 and is_ident_byte(data[start - 1]):
-        start -= 1
-    name = data[start:end]
-    if name == b'' or 48 <= name[0] <= 57:
-        return None
-    return name
+IDENT = rb'[A-Za-z_$][\w$]*'
+# x_=e(g,{...$b,borderBottom:!1,width:"100%",borderText:nJ}) in 2.1.330.
+# CT=e(g,{...wk,borderBottom:!1,width:"100%",underFloat:"rule",borderText:d3}) in 2.1.332.
+RULE = re.compile(
+    rb'(?<![\w$])(' + IDENT + rb')=' + IDENT + rb'\(' + IDENT + rb',\{\.\.\.' + IDENT
+    + rb',borderBottom:!1,width:"100%",(?:' + IDENT + rb':"[\w-]*",)*borderText:'
+)
+# The prompt input box. Its blank row is declared just before it, as
+# fF=qs?0:1 in 2.1.330 and lfe=ri?0:1 in 2.1.332.
+GAP_ANCHOR = re.compile(re.escape(b'{tabIndex:0,autoFocus:!0,onKeyDown:'))
+GAP_DECL = re.compile(rb'(?<![\w$.])(' + IDENT + rb')=(?:(' + IDENT + rb'\?0:1)|0( +))(?=[,;])')
+GAP_BEFORE = 400
+# The outer prompt box takes it as marginTop:fF in 2.1.330 and gapRows:lfe in 2.1.332.
+GAP_USE = rb'(?:marginTop|gapRows):%s[,}]'
+GAP_AFTER = 6000
 
 
 def graph(data):
@@ -79,6 +79,13 @@ def clear_bytecode(data, base, modules_off, modules_len, flags, record, index):
         struct.pack_into('<I', data, hashes + index * 4, 0)
 
 
+def find_rule(data):
+    found = list(RULE.finditer(data))
+    if len(found) != 1:
+        return None
+    return found[0].start(), found[0].group(1)
+
+
 def patch_children(data, needle_at, name):
     window_end = min(len(data), needle_at + 800)
     cursor = needle_at
@@ -107,15 +114,28 @@ def patch_children(data, needle_at, name):
     return None
 
 
-def patch_gap(data):
-    old = data.find(GAP_OLD)
-    new = data.find(GAP_NEW)
-    if old >= 0 and data.find(GAP_OLD, old + 1) < 0 and new < 0:
-        data[old:old + len(GAP_OLD)] = GAP_NEW
-        return 'removed'
-    if old < 0 and new >= 0 and data.find(GAP_NEW, new + 1) < 0:
+def find_gap(data):
+    candidates = []
+    for anchor in GAP_ANCHOR.finditer(data):
+        at = anchor.start()
+        declared = list(GAP_DECL.finditer(data, max(0, at - GAP_BEFORE), at))
+        if not declared:
+            continue
+        decl = declared[-1]
+        use = re.compile(GAP_USE % re.escape(decl.group(1)))
+        if use.search(data, at, min(len(data), at + GAP_AFTER)):
+            candidates.append(decl)
+    if len(candidates) != 1:
+        return None
+    return candidates[0]
+
+
+def patch_gap(data, decl):
+    if decl.group(3) is not None:
         return 'already removed'
-    return None
+    start, end = decl.span(2)
+    data[start:end] = b'0' + b' ' * (end - start - 1)
+    return 'removed'
 
 
 def main(path):
@@ -127,28 +147,29 @@ def main(path):
         print(f'{path}: module graph not found', file=sys.stderr)
         return 2
     base, modules_off, modules_len, flags = found
-    needle_at = data.find(NEEDLE)
-    if needle_at < 0 or data.find(NEEDLE, needle_at + 1) >= 0:
+    rule = find_rule(data)
+    if rule is None:
         print(f'{path}: lower prompt rule not found', file=sys.stderr)
         return 2
-    name = identifier_before(data, needle_at)
-    if name is None:
-        print(f'{path}: lower prompt rule has no name', file=sys.stderr)
+    needle_at, name = rule
+    gap_decl = find_gap(data)
+    if gap_decl is None:
+        print(f'{path}: prompt gap not found', file=sys.stderr)
         return 2
-    covered = module_covering(data, base, modules_off, modules_len, needle_at)
-    if covered is None:
-        print(f'{path}: lower prompt rule is not in a module', file=sys.stderr)
-        return 2
-    index, record = covered
+    modules = {}
+    for offset in (needle_at, gap_decl.start()):
+        covered = module_covering(data, base, modules_off, modules_len, offset)
+        if covered is None:
+            print(f'{path}: prompt is not in a module', file=sys.stderr)
+            return 2
+        modules[covered[0]] = covered[1]
     result = patch_children(data, needle_at, name)
     if result is None:
         print(f'{path}: lower prompt rule children not found', file=sys.stderr)
         return 2
-    gap = patch_gap(data)
-    if gap is None:
-        print(f'{path}: prompt gap not found', file=sys.stderr)
-        return 2
-    clear_bytecode(data, base, modules_off, modules_len, flags, record, index)
+    gap = patch_gap(data, gap_decl)
+    for index, record in modules.items():
+        clear_bytecode(data, base, modules_off, modules_len, flags, record, index)
     if len(data) != original_len:
         print(f'{path}: patch changed the file size', file=sys.stderr)
         return 1
