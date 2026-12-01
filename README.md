@@ -146,6 +146,46 @@ too low. The package also installs `turbo-activation-ratio`, which fixes it; ena
 rc-update add turbo-activation-ratio boot
 ```
 
+## tg2zola
+
+[`www-apps/tg2zola`](www-apps/tg2zola) builds
+[tg2zola](https://github.com/vitaly-zdanevich/telegram_channel_to_static_website)
+from its tagged source archive to mirror a public Telegram channel into a
+self-contained Zola static website. Enable `USE="mtproto"` for the optional
+MTProto backend (audio, original-quality photos, large videos, reactions, and
+discussions).
+
+[`www-apps/tg2zola-bin`](www-apps/tg2zola-bin) installs the official prebuilt
+static musl binary for amd64 or arm64 (built with default features, without
+MTProto) without compiling Rust code. It cannot be installed alongside
+[`www-apps/tg2zola`](www-apps/tg2zola).
+
+```sh
+emerge --ask www-apps/tg2zola
+```
+
+Or install the prebuilt release:
+
+```sh
+emerge --ask www-apps/tg2zola-bin
+```
+
+Both packages install OpenRC and systemd services to regenerate configured
+Telegram channel IDs once per day. Set `CHANNELS` in
+`/etc/tg2zola/tg2zola.conf` (with optional per-channel overrides in
+`/etc/tg2zola/<channel>.toml`), then enable the service:
+
+```sh
+# OpenRC:
+rc-update add tg2zola default && rc-service tg2zola start
+
+# systemd:
+systemctl enable --now tg2zola.timer
+```
+
+Install Zola (for example `www-apps/zola` from `::guru`) to build the generated
+sites.
+
 ## Provenance
 
 The initial files were copied from immutable Git commits:

@@ -1,0 +1,18 @@
+[Unit]
+Description=Regenerate configured Telegram channels with tg2zola
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=tg2zola
+Group=tg2zola
+WorkingDirectory=/var/lib/tg2zola
+ExecStart=/usr/libexec/tg2zola/tg2zola-sync
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+TimeoutStartSec=infinity
+
+[Install]
+WantedBy=multi-user.target

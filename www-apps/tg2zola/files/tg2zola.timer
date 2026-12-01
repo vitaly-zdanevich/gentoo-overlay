@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily Telegram channel regeneration with tg2zola
+
+[Timer]
+OnCalendar=daily
+Persistent=true
+RandomizedDelaySec=1h
+Unit=tg2zola.service
+
+[Install]
+WantedBy=timers.target

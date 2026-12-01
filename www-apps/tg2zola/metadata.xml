@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE pkgmetadata SYSTEM "https://www.gentoo.org/dtd/metadata.dtd">
+<pkgmetadata>
+	<maintainer type="person">
+		<email>zdanevich.vitaly@ya.ru</email>
+		<name>Vitaly Zdanevich</name>
+	</maintainer>
+	<use>
+		<flag name="mtproto">Enable the optional Telegram MTProto backend for audio, original-quality photos, large videos, reactions, and discussions</flag>
+	</use>
+	<upstream>
+		<remote-id type="github">vitaly-zdanevich/telegram_channel_to_static_website</remote-id>
+		<bugs-to>https://github.com/vitaly-zdanevich/telegram_channel_to_static_website/issues</bugs-to>
+		<doc>https://vitaly-zdanevich.github.io/telegram_channel_to_static_website/</doc>
+	</upstream>
+</pkgmetadata>
