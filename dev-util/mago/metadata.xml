@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE pkgmetadata SYSTEM "https://www.gentoo.org/dtd/metadata.dtd">
+<pkgmetadata>
+	<maintainer type="person">
+		<email>zdanevich.vitaly@ya.ru</email>
+		<name>Vitaly Zdanevich</name>
+	</maintainer>
+	<upstream>
+		<remote-id type="github">carthage-software/mago</remote-id>
+		<bugs-to>https://github.com/carthage-software/mago/issues</bugs-to>
+		<doc>https://mago.carthage.software/</doc>
+	</upstream>
+</pkgmetadata>
