@@ -56,8 +56,8 @@ src_install() {
 	exeinto /usr/libexec/${PN}
 	doexe mago
 	# Portage owns the binary: the wrapper keeps self-update from overwriting it.
-	# TODO: drop when upstream adds a build switch for self-update. Its pull request
-	# follows https://github.com/carthage-software/mago/pull/2883
+	# TODO: drop when upstream adds a build switch for self-update:
+	# https://github.com/carthage-software/mago/issues/2884
 	newbin "${FILESDIR}"/mago-wrapper mago
 	dodoc README.md
 }

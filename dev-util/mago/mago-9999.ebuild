@@ -27,8 +27,8 @@ RDEPEND="!dev-util/mago-bin"
 
 PATCHES=(
 	# Portage owns the binary: keep self-update from overwriting it.
-	# TODO: drop when upstream adds a build switch for self-update. Its pull request
-	# follows https://github.com/carthage-software/mago/pull/2883
+	# TODO: drop when upstream adds a build switch for self-update:
+	# https://github.com/carthage-software/mago/issues/2884
 	"${FILESDIR}"/mago-disable-self-update.patch
 )
 
