@@ -1,0 +1,18 @@
+Portage installs and updates the binary, so refuse mago self-update, which
+would overwrite it. self-update --check still reports new releases.
+
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -269,6 +269,12 @@
+     let config_load_duration = config_load_start.map(|s| s.elapsed()).unwrap_or_default();
+ 
+     if let MagoCommand::SelfUpdate(cmd) = command {
++        // Portage owns the installed binary; only the update check stays.
++        if !cmd.check {
++            tracing::error!("Portage installed this Mago: update it with `emerge --update dev-util/mago`.");
++            return Ok(ExitCode::FAILURE);
++        }
++
+         return commands::self_update::execute(cmd, configuration.version);
+     }
+ 

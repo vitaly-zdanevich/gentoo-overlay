@@ -377,6 +377,13 @@ KEYWORDS="~amd64 ~arm64"
 
 RDEPEND="!dev-util/mago-bin"
 
+PATCHES=(
+	# Portage owns the binary: keep self-update from overwriting it.
+	# TODO: drop when upstream adds a build switch for self-update. Its pull request
+	# follows https://github.com/carthage-software/mago/pull/2883
+	"${FILESDIR}"/mago-disable-self-update.patch
+)
+
 src_compile() {
 	# The upstream release profile strips symbols and sets an RPATH;
 	# let Portage strip the binary, and leave the RPATH out.

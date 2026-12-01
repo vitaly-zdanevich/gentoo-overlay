@@ -47,12 +47,17 @@ RDEPEND="
 "
 BDEPEND="dev-util/patchelf"
 
-QA_PREBUILT="usr/bin/mago"
+QA_PREBUILT="usr/libexec/${PN}/mago"
 
 src_install() {
 	cd "${MY_PN}-${PV}"-* || die
 	# Upstream's builds keep a RUNPATH into the build machine's Rust toolchain.
 	patchelf --remove-rpath mago || die
-	dobin mago
+	exeinto /usr/libexec/${PN}
+	doexe mago
+	# Portage owns the binary: the wrapper keeps self-update from overwriting it.
+	# TODO: drop when upstream adds a build switch for self-update. Its pull request
+	# follows https://github.com/carthage-software/mago/pull/2883
+	newbin "${FILESDIR}"/mago-wrapper mago
 	dodoc README.md
 }
