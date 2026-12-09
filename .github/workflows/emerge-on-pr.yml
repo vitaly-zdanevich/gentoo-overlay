@@ -16,6 +16,13 @@ on:
       - '.github/**'
       - 'metadata/**'
       - 'profiles/**'
+  # By hand, for packages that no commit changed, like after a fix of this workflow
+  workflow_dispatch:
+    inputs:
+      packages:
+        description: 'Packages to emerge, separated by spaces, like app-admin/wazuh-agent'
+        required: true
+        type: string
 
 # Ebuilds are executable code from the pull request. Keep this workflow on
 # ephemeral hosted runners, without secrets or repository write permission,
@@ -24,9 +31,9 @@ permissions:
   contents: read
   pull-requests: read
 
-# A pull request cancels its older run; each push to main is built, none cancels another
+# A pull request cancels its older run; each push and each run by hand is built, none cancels another
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 jobs:
@@ -41,8 +48,9 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
-          # A push compares its commits with git, which needs the commit before them
-          fetch-depth: ${{ github.event_name == 'push' && 0 || 1 }}
+          # A push compares its commits with git, which needs the commit before them. The string '0': in
+          # expressions the number 0 is false, so "&& 0 || 1" gives 1
+          fetch-depth: ${{ github.event_name == 'push' && '0' || '1' }}
 
       - name: Find changed package targets
         id: packages
@@ -53,6 +61,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           PUSH_BEFORE: ${{ github.event.before }}
           PUSH_AFTER: ${{ github.sha }}
+          DISPATCH_PACKAGES: ${{ inputs.packages }}
         run: |
           set -euo pipefail
           shopt -s nullglob
@@ -102,15 +111,29 @@ jobs:
                 "repos/${GH_REPOSITORY}/pulls/${PULL_REQUEST}/files?per_page=100" \
                 --jq '.[].filename'
             )
+          elif [[ "${EVENT_NAME}" == workflow_dispatch ]]; then
+            # Each package as a changed file of its directory, which add_path
+            # turns into the atom of the package
+            changed_paths=()
+            read -ra requested <<< "${DISPATCH_PACKAGES}"
+            for atom in "${requested[@]}"; do
+              [[ "${atom}" =~ ^[a-z0-9][a-z0-9+_.-]*/[A-Za-z0-9+_][A-Za-z0-9+_.-]*$ && -d "${atom}" ]] || {
+                echo "Not a package of this overlay: ${atom}" >&2
+                exit 1
+              }
+              changed_paths+=("${atom}/metadata.xml")
+            done
           else
             # The commits of the push; only the last one when the commit before
-            # them is gone, like after a force push
+            # them is gone, like after a force push. Not inside <( ): there
+            # set -e would not stop on a failed git diff
             if git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then
               range="${PUSH_BEFORE}..${PUSH_AFTER}"
             else
               range="${PUSH_AFTER}^..${PUSH_AFTER}"
             fi
-            mapfile -t changed_paths < <(git diff --name-only "${range}")
+            diff=$(git diff --name-only "${range}")
+            mapfile -t changed_paths <<< "${diff}"
           fi
           for path in "${changed_paths[@]}"; do
             add_path "${path}"
