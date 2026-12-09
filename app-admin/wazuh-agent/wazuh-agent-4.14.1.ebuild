@@ -9,7 +9,8 @@ inherit flag-o-matic systemd toolchain-funcs
 DEPS_VERSION=47
 # HTTP_REQUEST_BRANCH in src/Makefile
 HTTP_REQUEST_COMMIT="cd50797cfe03c27f3759bdc243fecca6f7535d35"
-# For the eBPF object of the file integrity monitoring; libbpf-bootstrap of Wazuh clones the main branch
+# For the eBPF object of the file integrity monitoring, when the running kernel has no BTF, like in a chroot;
+# libbpf-bootstrap of Wazuh clones the main branch
 VMLINUX_H_COMMIT="c32912840154a82205530cd6d498b346ac73a6d1"
 
 # Bundled always: ::gentoo has no package for them, or not the version or the API that Wazuh needs
@@ -197,13 +198,25 @@ src_configure() {
 # version, with the flags of bpf_object() of its tools/cmake/FindBpfObject.cmake
 wazuh_build_ebpf() {
 	local out=src/external/libbpf-bootstrap/build arch=$(tc-arch-kernel) clang sysinc
+	local vmlinux=${WORKDIR}/vmlinux.h/include/${arch}
 
 	clang=$(type -P clang) || die "clang is not in PATH"
 	sysinc=$("${clang}" -v -E - < /dev/null 2>&1 |
 		sed -n '/<...> search starts here:/,/End of search list./{ s| \(/.*\)|-idirafter \1|p }') || die
 
+	# The types of the running kernel, from its BTF; the agent needs BTF in the kernel to use eBPF, and CO-RE of libbpf
+	# fits the object to the kernel that loads it
+	if [[ -r /sys/kernel/btf/vmlinux ]]; then
+		einfo "vmlinux.h: from the BTF of the running kernel"
+		vmlinux=${T}/vmlinux
+		mkdir -p "${vmlinux}" || die
+		bpftool btf dump file /sys/kernel/btf/vmlinux format c > "${vmlinux}"/vmlinux.h || die
+	else
+		einfo "vmlinux.h: the running kernel has no BTF, so the pinned one of libbpf/vmlinux.h"
+	fi
+
 	mkdir -p "${out}" || die
-	"${clang}" -g -O2 -target bpf -D__TARGET_ARCH_${arch} ${sysinc} -I"${WORKDIR}/vmlinux.h/include/${arch}" \
+	"${clang}" -g -O2 -target bpf -D__TARGET_ARCH_${arch} ${sysinc} -I"${vmlinux}" \
 		-c src/syscheckd/src/ebpf/src/modern.bpf.c -o "${out}"/modern.bpf.o || die
 	bpftool gen skeleton "${out}"/modern.bpf.o > "${out}"/modern.skel.h || die
 	sed -i 's|<bpf/libbpf.h>|"wrapper_bpf.h"|' "${out}"/modern.skel.h || die
