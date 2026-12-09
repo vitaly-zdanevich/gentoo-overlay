@@ -126,10 +126,9 @@ pkg_postinst() {
 	fi
 
 	if [[ -z ${REPLACING_VERSIONS} ]]; then
-		elog "Point the agent to a Wazuh server of version ${PV} or newer:"
-		elog "  WAZUH_MANAGER=<address> WAZUH_REGISTRATION_PASSWORD=<password> emerge --config ${CATEGORY}/${PN}"
-		elog "It takes the other variables of the Wazuh deploy too, like WAZUH_REGISTRATION_SERVER:"
-		elog "  https://documentation.wazuh.com/$(ver_cut 1-2)/user-manual/agent/agent-enrollment/deployment-variables/deployment-variables-linux.html"
+		elog "Point the agent to a Wazuh server of version ${PV} or newer; it asks for the address of the server"
+		elog "and the registration password:"
+		elog "  emerge --config ${CATEGORY}/${PN}"
 		elog "Then enable and start the service with OpenRC:"
 		elog "  rc-update add ${MY_PN} default && rc-service ${MY_PN} start"
 		elog "Or with systemd:"
@@ -140,9 +139,17 @@ pkg_postinst() {
 }
 
 pkg_config() {
-	[[ -n ${WAZUH_MANAGER} ]] || die "Set WAZUH_MANAGER to the address of the Wazuh server"
+	# Portage passes no variable of the calling environment to pkg_config of an installed package, like WAZUH_MANAGER
+	# of the Wazuh deploy, so it asks for them
+	local manager server password
+	read -rp "Address of the Wazuh server, for the events (port 1514): " manager || die
+	[[ -n ${manager} ]] || die "No address of the Wazuh server"
+	read -rp "Address of the registration server (port 1515), empty for the same: " server || die
+	read -rsp "Registration password, empty for none: " password || die
+	echo
 
-	einfo "Pointing the agent to ${WAZUH_MANAGER}"
-	bash "${EROOT}"/usr/libexec/${PN}/register_configure_agent.sh "${EROOT}"/var/ossec || die
+	einfo "Pointing the agent to ${manager}"
+	WAZUH_MANAGER=${manager} WAZUH_REGISTRATION_SERVER=${server} WAZUH_REGISTRATION_PASSWORD=${password} \
+		bash "${EROOT}"/usr/libexec/${PN}/register_configure_agent.sh "${EROOT}"/var/ossec || die
 	einfo "Restart the agent, so that it enrolls: rc-service ${MY_PN} restart, or systemctl restart ${MY_PN}"
 }

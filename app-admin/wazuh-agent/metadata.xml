@@ -7,9 +7,9 @@
 	</maintainer>
 	<longdescription lang="en">
 		Wazuh agent built from source. Like the postinst of the deb of Wazuh, it
-		generates ossec.conf and keeps it on upgrades. emerge --config enrolls the
-		agent with the WAZUH_* variables of the Wazuh deploy. The prebuilt agent
-		of Wazuh is app-admin/wazuh-agent-bin.
+		generates ossec.conf and keeps it on upgrades. emerge --config asks for the
+		server and the registration password, and enrolls the agent. The prebuilt
+		agent of Wazuh is app-admin/wazuh-agent-bin.
 	</longdescription>
 	<use>
 		<flag name="system-libs">

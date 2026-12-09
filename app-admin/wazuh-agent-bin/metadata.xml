@@ -9,8 +9,8 @@
 		Wazuh agent packaged from the official prebuilt amd64 Debian archive of
 		Wazuh. Like the postinst of that archive, it sets the owners and modes of
 		/var/ossec, generates ossec.conf and installs the generic security
-		configuration assessment policies. emerge --config enrolls the agent
-		with the WAZUH_* variables of the Wazuh deploy.
+		configuration assessment policies. emerge --config asks for the server
+		and the registration password, and enrolls the agent.
 	</longdescription>
 	<upstream>
 		<remote-id type="github">wazuh/wazuh</remote-id>
