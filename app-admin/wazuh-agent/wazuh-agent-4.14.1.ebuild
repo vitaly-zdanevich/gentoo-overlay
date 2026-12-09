@@ -190,7 +190,8 @@ src_configure() {
 	local link="-Wl,--push-state,--no-as-needed $($(tc-getPKG_CONFIG) --libs openssl zlib sqlite3 libcjson yaml-0.1 \
 		libpcre2-8 libcurl msgpack-c dbus-1 audit lua5.4 popt libarchive) -lbz2 -Wl,--pop-state"
 	WAZUH_MAKEARGS+=( LIBS="${link}" )
-	append-ldflags ${link}
+	# Not append-ldflags: it warns about each -l, and CMake has no other variable for them
+	export LDFLAGS="${LDFLAGS} ${link}"
 }
 
 # libbpf-bootstrap of Wazuh clones libbpf, bpftool and vmlinux.h with git, and downloads modern.bpf.c of Wazuh 4.12.0
