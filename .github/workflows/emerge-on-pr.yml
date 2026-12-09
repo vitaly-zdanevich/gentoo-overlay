@@ -8,6 +8,14 @@ on:
       - '.github/**'
       - 'metadata/**'
       - 'profiles/**'
+  # Commits pushed to main without a pull request, so that every change of a package is built once
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - '.github/**'
+      - 'metadata/**'
+      - 'profiles/**'
 
 # Ebuilds are executable code from the pull request. Keep this workflow on
 # ephemeral hosted runners, without secrets or repository write permission,
@@ -16,8 +24,9 @@ permissions:
   contents: read
   pull-requests: read
 
+# A pull request cancels its older run; each push to main is built, none cancels another
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
 jobs:
@@ -32,6 +41,8 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
+          # A push compares its commits with git, which needs the commit before them
+          fetch-depth: ${{ github.event_name == 'push' && 0 || 1 }}
 
       - name: Find changed package targets
         id: packages
@@ -39,6 +50,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPOSITORY: ${{ github.repository }}
           PULL_REQUEST: ${{ github.event.pull_request.number }}
+          EVENT_NAME: ${{ github.event_name }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_AFTER: ${{ github.sha }}
         run: |
           set -euo pipefail
           shopt -s nullglob
@@ -82,11 +96,22 @@ jobs:
             packages+=("${atom}")
           }
 
-          mapfile -t changed_paths < <(
-            gh api --paginate \
-              "repos/${GH_REPOSITORY}/pulls/${PULL_REQUEST}/files?per_page=100" \
-              --jq '.[].filename'
-          )
+          if [[ "${EVENT_NAME}" == pull_request ]]; then
+            mapfile -t changed_paths < <(
+              gh api --paginate \
+                "repos/${GH_REPOSITORY}/pulls/${PULL_REQUEST}/files?per_page=100" \
+                --jq '.[].filename'
+            )
+          else
+            # The commits of the push; only the last one when the commit before
+            # them is gone, like after a force push
+            if git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then
+              range="${PUSH_BEFORE}..${PUSH_AFTER}"
+            else
+              range="${PUSH_AFTER}^..${PUSH_AFTER}"
+            fi
+            mapfile -t changed_paths < <(git diff --name-only "${range}")
+          fi
           for path in "${changed_paths[@]}"; do
             add_path "${path}"
           done
@@ -183,11 +208,11 @@ jobs:
       - name: Sync the Gentoo repository
         run: emerge-webrsync
 
-      - name: Checkout pull-request code
+      - name: Checkout the code of the pull request or the push
         uses: actions/checkout@v7
         with:
-          repository: ${{ github.event.pull_request.head.repo.full_name }}
-          ref: ${{ github.event.pull_request.head.sha }}
+          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
 
       - name: Register the overlay
