@@ -1,0 +1,34 @@
+From d2a7c467a2768e7bbd654db25f1669bf3ecc9a9c Mon Sep 17 00:00:00 2001
+From: Vikman Fernandez-Castro <vmfdez90@gmail.com>
+Date: Fri, 28 Nov 2025 10:52:49 +0100
+Subject: [PATCH] fix(utils): add missing cstdint include
+
+---
+ src/shared_modules/dbsync/src/sqlite/isqlite_wrapper.h | 1 +
+ src/shared_modules/utils/stringHelper.h                | 1 +
+ 2 files changed, 2 insertions(+)
+
+diff --git a/src/shared_modules/dbsync/src/sqlite/isqlite_wrapper.h b/src/shared_modules/dbsync/src/sqlite/isqlite_wrapper.h
+index c18f5f486f9..85528627726 100644
+--- a/src/shared_modules/dbsync/src/sqlite/isqlite_wrapper.h
++++ b/src/shared_modules/dbsync/src/sqlite/isqlite_wrapper.h
+@@ -10,6 +10,7 @@
+  */
+ 
+ #pragma once
++#include <cstdint>
+ #include <string>
+ #include <sqlite3.h>
+ #include <memory>
+diff --git a/src/shared_modules/utils/stringHelper.h b/src/shared_modules/utils/stringHelper.h
+index 66eb3e57c9b..0a59c2067bc 100644
+--- a/src/shared_modules/utils/stringHelper.h
++++ b/src/shared_modules/utils/stringHelper.h
+@@ -13,6 +13,7 @@
+ #define _STRING_HELPER_H
+ 
+ #include <algorithm>
++#include <cstdint>
+ #include <iomanip>
+ #include <map>
+ #include <memory>

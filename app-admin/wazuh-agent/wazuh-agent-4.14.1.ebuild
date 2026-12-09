@@ -3,7 +3,7 @@
 
 EAPI=8
 
-inherit flag-o-matic systemd toolchain-funcs
+inherit systemd toolchain-funcs
 
 # DEPS_VERSION in src/Makefile: the version of the tarballs of packages.wazuh.com/deps
 DEPS_VERSION=47
@@ -100,6 +100,15 @@ BDEPEND="
 	virtual/pkgconfig
 "
 IDEPEND="${ACCT_DEPEND}"
+
+PATCHES=(
+	# TODO: remove with 4.14.2, which has it: GCC 13 and newer do not include <cstdint> through <string>
+	# https://github.com/wazuh/wazuh/commit/d2a7c467a2768e7bbd654db25f1669bf3ecc9a9c
+	"${FILESDIR}"/${P}-cstdint.patch
+)
+
+# The CMake of the modules sets CMAKE_CXX_FLAGS_RELEASE to "-O3 -s" with GCC, and links them stripped
+QA_PRESTRIPPED="var/ossec/lib/.* var/ossec/bin/.*"
 
 # The arguments of make for the libraries of ::gentoo, filled in src_configure
 WAZUH_MAKEARGS=()
@@ -211,8 +220,13 @@ src_configure() {
 		RPM_LIB_PATHS=
 	)
 
-	# The sources include "cJSON.h" and "json.hpp", which the bundled copies have in their top directory
-	append-flags $($(tc-getPKG_CONFIG) --cflags libcjson dbus-1) -I"${ESYSROOT}"/usr/include/nlohmann
+	# The sources include "cJSON.h", "json.hpp", "curl.h" and <dbus/dbus.h>, from the directories of the bundled
+	# copies. CPATH, not CFLAGS: the CMake of the modules sets CMAKE_CXX_FLAGS, and drops the ones of the environment
+	local inc
+	inc=$($(tc-getPKG_CONFIG) --cflags-only-I libcjson dbus-1) || die
+	inc="${ESYSROOT}/usr/include/nlohmann ${ESYSROOT}/usr/include/curl ${inc//-I/}"
+	export CPATH="${CPATH:+${CPATH}:}$(echo ${inc} | tr ' ' ':')"
+	einfo "CPATH=${CPATH}"
 
 	# TODO: remove when Wazuh links each module with the libraries it uses:
 	# https://github.com/wazuh/wazuh/issues/42315
