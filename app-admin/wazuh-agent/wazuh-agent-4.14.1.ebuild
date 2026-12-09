@@ -141,6 +141,11 @@ src_prepare() {
 	# ABIs of basic_json. The tests use googletest and benchmark of Wazuh; without the tests, empty directories
 	if use system-libs; then
 		ln -s "${ESYSROOT}"/usr/include/nlohmann src/external/nlohmann || die
+		# TODO: remove when Wazuh links OpenSSL by name there: https://github.com/wazuh/wazuh/issues/42315
+		# The CMake of browser_extensions links ${SRC_FOLDER}/external/openssl/libcrypto.a by its path; ld takes a
+		# shared library under any name
+		mkdir src/external/openssl || die
+		ln -s "$(wazuh_syslib openssl crypto)" src/external/openssl/libcrypto.a || die
 	fi
 	if ! use test; then
 		mkdir src/external/{benchmark,googletest} || die
