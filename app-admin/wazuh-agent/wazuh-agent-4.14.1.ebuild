@@ -180,11 +180,11 @@ wazuh_syslib() {
 src_configure() {
 	tc-export CC CXX AR RANLIB
 
+	# Not CC and CXX: make passes its arguments to the make of the bundled libraries too, where CC replaced the
+	# libtool of Berkeley DB. The Makefile sets CC=gcc on Linux; CMake takes CC and CXX of the environment
 	WAZUH_MAKEARGS=(
 		TARGET=agent
 		INSTALLDIR=/var/ossec
-		CC="$(tc-getCC)"
-		CXX="$(tc-getCXX)"
 		USE_SELINUX=no
 	)
 
@@ -237,11 +237,11 @@ src_configure() {
 
 	# TODO: remove when Wazuh links each module with the libraries it uses:
 	# https://github.com/wazuh/wazuh/issues/42315
-	# Now its modules link only libwazuhext.so, which has all the bundled libraries inside. LIBS reaches the libraries
-	# of the Makefile, LDFLAGS the ones of CMake
+	# Now its modules link only libwazuhext.so, which has all the bundled libraries inside. LDFLAGS reaches the
+	# binaries of the Makefile, through OSSEC_LDFLAGS, and the ones of CMake; not LIBS as an argument of make, which
+	# would reach the make of the bundled libraries too
 	local link="-Wl,--push-state,--no-as-needed $($(tc-getPKG_CONFIG) --libs openssl zlib sqlite3 libcjson yaml-0.1 \
 		libpcre2-8 libcurl msgpack-c dbus-1 audit lua5.4 popt libarchive) -lbz2 -Wl,--pop-state"
-	WAZUH_MAKEARGS+=( LIBS="${link}" )
 	# Not append-ldflags: it warns about each -l, and CMake has no other variable for them
 	export LDFLAGS="${LDFLAGS} ${link}"
 }
