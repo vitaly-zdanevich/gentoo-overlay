@@ -13,9 +13,11 @@ HTTP_REQUEST_COMMIT="cd50797cfe03c27f3759bdc243fecca6f7535d35"
 VMLINUX_H_COMMIT="c32912840154a82205530cd6d498b346ac73a6d1"
 
 # Bundled always: ::gentoo has no package for them, or not the version or the API that Wazuh needs
-WAZUH_DEPS=( libarchive libdb lua pacman popt procps rpm )
+WAZUH_DEPS=( libdb pacman procps rpm )
 # Bundled with USE=-system-libs, from ::gentoo with USE=system-libs
-WAZUH_DEPS_SYSTEM=( audit-userspace bzip2 cJSON curl dbus libpcre2 libyaml msgpack openssl sqlite zlib )
+WAZUH_DEPS_SYSTEM=(
+	audit-userspace bzip2 cJSON curl dbus libarchive libpcre2 libyaml lua msgpack openssl popt sqlite zlib
+)
 WAZUH_DEPS_TEST=( benchmark googletest )
 
 wazuh_deps_uri() {
@@ -58,12 +60,15 @@ COMMON_DEPEND="
 	dev-libs/libbpf:=
 	system-libs? (
 		app-arch/bzip2:=
+		app-arch/libarchive:=
 		dev-db/sqlite:3
+		dev-lang/lua:5.4
 		dev-libs/cJSON:=
 		dev-libs/libpcre2:=
 		dev-libs/libyaml
 		dev-libs/msgpack:=
 		dev-libs/openssl:=
+		dev-libs/popt
 		net-misc/curl
 		sys-apps/dbus
 		sys-process/audit:=
@@ -158,11 +163,21 @@ src_configure() {
 		[MSGPACK_LIB]=$(wazuh_syslib msgpack-c msgpack-c)
 		[DBUS_LIB]=$(wazuh_syslib dbus-1 dbus-1)
 		[AUDIT_LIB]=$(wazuh_syslib audit audit)
+		[LUA_LIB]=$(wazuh_syslib lua5.4 lua5.4)
+		[POPT_LIB]=$(wazuh_syslib popt popt)
+		[LIBARCHIVE_LIB]=$(wazuh_syslib libarchive archive)
 	)
 	local var
 	for var in "${!libs[@]}"; do
 		WAZUH_MAKEARGS+=( "${var}=${libs[${var}]}" -o "${libs[${var}]}" )
 	done
+
+	# The bundled rpm takes the headers of Lua and popt from these paths, which point to the bundled copies; its
+	# CMakeLists.txt has only "../lua/install/include", and Gentoo has the headers of Lua in /usr/include/lua5.4
+	WAZUH_MAKEARGS+=(
+		RPM_INC_PATHS="$($(tc-getPKG_CONFIG) --cflags-only-I lua5.4 popt)"
+		RPM_LIB_PATHS=
+	)
 
 	# The sources include "cJSON.h" and "json.hpp", which the bundled copies have in their top directory
 	append-flags $($(tc-getPKG_CONFIG) --cflags libcjson dbus-1) -I"${ESYSROOT}"/usr/include/nlohmann
@@ -172,7 +187,7 @@ src_configure() {
 	# Now its modules link only libwazuhext.so, which has all the bundled libraries inside. LIBS reaches the libraries
 	# of the Makefile, LDFLAGS the ones of CMake
 	local link="-Wl,--push-state,--no-as-needed $($(tc-getPKG_CONFIG) --libs openssl zlib sqlite3 libcjson yaml-0.1 \
-		libpcre2-8 libcurl msgpack-c dbus-1 audit) -lbz2 -Wl,--pop-state"
+		libpcre2-8 libcurl msgpack-c dbus-1 audit lua5.4 popt libarchive) -lbz2 -Wl,--pop-state"
 	WAZUH_MAKEARGS+=( LIBS="${link}" )
 	append-ldflags ${link}
 }
