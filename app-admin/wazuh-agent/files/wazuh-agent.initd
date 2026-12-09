@@ -1,0 +1,31 @@
+#!/sbin/openrc-run
+# Copyright 2026 Gentoo Authors
+# Distributed under the terms of the GNU General Public License v2
+
+description="Wazuh agent"
+extra_started_commands="reload"
+
+WAZUH_CONTROL="/var/ossec/bin/wazuh-control"
+
+depend() {
+	need net
+	use dns logger
+}
+
+start() {
+	ebegin "Starting ${RC_SVCNAME}"
+	"${WAZUH_CONTROL}" start > /dev/null
+	eend $?
+}
+
+stop() {
+	ebegin "Stopping ${RC_SVCNAME}"
+	"${WAZUH_CONTROL}" stop > /dev/null
+	eend $?
+}
+
+reload() {
+	ebegin "Reloading ${RC_SVCNAME}"
+	"${WAZUH_CONTROL}" reload > /dev/null
+	eend $?
+}

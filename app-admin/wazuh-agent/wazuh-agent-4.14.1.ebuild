@@ -1,0 +1,306 @@
+# Copyright 2026 Gentoo Authors
+# Distributed under the terms of the GNU General Public License v2
+
+EAPI=8
+
+inherit flag-o-matic systemd toolchain-funcs
+
+# DEPS_VERSION in src/Makefile: the version of the tarballs of packages.wazuh.com/deps
+DEPS_VERSION=47
+# HTTP_REQUEST_BRANCH in src/Makefile
+HTTP_REQUEST_COMMIT="cd50797cfe03c27f3759bdc243fecca6f7535d35"
+# For the eBPF object of the file integrity monitoring; libbpf-bootstrap of Wazuh clones the main branch
+VMLINUX_H_COMMIT="c32912840154a82205530cd6d498b346ac73a6d1"
+
+# Bundled always: ::gentoo has no package for them, or not the version or the API that Wazuh needs
+WAZUH_DEPS=( libarchive libdb lua pacman popt procps rpm )
+# Bundled with USE=-system-libs, from ::gentoo with USE=system-libs
+WAZUH_DEPS_SYSTEM=( audit-userspace bzip2 cJSON curl dbus libpcre2 libyaml msgpack openssl sqlite zlib )
+WAZUH_DEPS_TEST=( benchmark googletest )
+
+wazuh_deps_uri() {
+	local dep
+	for dep; do
+		echo "https://packages.wazuh.com/deps/${DEPS_VERSION}/libraries/sources/${dep}.tar.gz
+			-> wazuh-deps-${DEPS_VERSION}-${dep}.tar.gz"
+	done
+}
+
+DESCRIPTION="Wazuh agent: security monitoring of the host for a Wazuh server"
+HOMEPAGE="https://wazuh.com/ https://github.com/wazuh/wazuh"
+SRC_URI="
+	https://github.com/wazuh/wazuh/archive/v${PV}.tar.gz -> wazuh-${PV}.tar.gz
+	https://github.com/wazuh/wazuh-http-request/archive/${HTTP_REQUEST_COMMIT}.tar.gz
+		-> wazuh-http-request-${HTTP_REQUEST_COMMIT:0:8}.tar.gz
+	https://github.com/libbpf/vmlinux.h/archive/${VMLINUX_H_COMMIT}.tar.gz
+		-> libbpf-vmlinux.h-${VMLINUX_H_COMMIT:0:8}.tar.gz
+	$(wazuh_deps_uri "${WAZUH_DEPS[@]}")
+	!system-libs? (
+		$(wazuh_deps_uri "${WAZUH_DEPS_SYSTEM[@]}")
+		https://packages.wazuh.com/deps/21/libraries/sources/nlohmann.tar.gz -> wazuh-deps-21-nlohmann.tar.gz
+		test? ( $(wazuh_deps_uri "${WAZUH_DEPS_TEST[@]}") )
+	)
+"
+S="${WORKDIR}/wazuh-${PV}"
+
+LICENSE="GPL-2"
+SLOT="0"
+# TODO: keyword ~amd64 after the first build and a connected agent
+IUSE="+system-libs test"
+RESTRICT="!test? ( test )"
+
+ACCT_DEPEND="
+	acct-group/wazuh
+	acct-user/wazuh
+"
+COMMON_DEPEND="
+	${ACCT_DEPEND}
+	dev-libs/libbpf:=
+	system-libs? (
+		app-arch/bzip2:=
+		dev-db/sqlite:3
+		dev-libs/cJSON:=
+		dev-libs/libpcre2:=
+		dev-libs/libyaml
+		dev-libs/msgpack:=
+		dev-libs/openssl:=
+		net-misc/curl
+		sys-apps/dbus
+		sys-process/audit:=
+		virtual/zlib:=
+	)
+"
+RDEPEND="
+	${COMMON_DEPEND}
+	!app-admin/wazuh-agent-bin
+"
+DEPEND="
+	${COMMON_DEPEND}
+	system-libs? (
+		dev-cpp/nlohmann_json
+		test? (
+			dev-cpp/benchmark
+			dev-cpp/gtest
+		)
+	)
+	test? ( dev-util/cmocka )
+"
+# acct-* for install -o and -g in src_install and pkg_postinst
+BDEPEND="
+	${ACCT_DEPEND}
+	dev-build/cmake
+	dev-util/bpftool
+	llvm-core/clang
+	virtual/pkgconfig
+"
+IDEPEND="${ACCT_DEPEND}"
+
+# The arguments of make for the libraries of ::gentoo, filled in src_configure
+WAZUH_MAKEARGS=()
+
+src_unpack() {
+	local a
+
+	unpack "wazuh-${PV}.tar.gz"
+
+	# What "make deps" downloads: there is no network in the sandbox
+	for a in ${A}; do
+		case ${a} in
+			wazuh-deps-*)
+				tar -xzf "${DISTDIR}/${a}" -C "${S}"/src/external || die
+				;;
+		esac
+	done
+
+	mkdir -p "${S}"/src/shared_modules/http-request || die
+	tar -xzf "${DISTDIR}/wazuh-http-request-${HTTP_REQUEST_COMMIT:0:8}.tar.gz" --strip-components=1 \
+		-C "${S}"/src/shared_modules/http-request || die
+
+	mkdir "${WORKDIR}"/vmlinux.h || die
+	tar -xzf "${DISTDIR}/libbpf-vmlinux.h-${VMLINUX_H_COMMIT:0:8}.tar.gz" --strip-components=1 \
+		-C "${WORKDIR}"/vmlinux.h || die
+}
+
+# The path of the shared library <name> of the pkg-config module <module>
+wazuh_syslib() {
+	local libdir
+	libdir=$($(tc-getPKG_CONFIG) --variable=libdir "${1}") || die "pkg-config does not know ${1}"
+	[[ -e ${libdir}/lib${2}.so ]] || die "${libdir}/lib${2}.so does not exist"
+	echo "${libdir}/lib${2}.so"
+}
+
+src_configure() {
+	tc-export CC CXX AR RANLIB
+
+	WAZUH_MAKEARGS=(
+		TARGET=agent
+		INSTALLDIR=/var/ossec
+		CC="$(tc-getCC)"
+		CXX="$(tc-getCXX)"
+		USE_SELINUX=no
+	)
+
+	if ! use system-libs; then
+		return 0
+	fi
+
+	# Each library of the Makefile is a variable with the path of its bundled static library; the path of the
+	# system library instead, and -o so that make never builds the bundled one, nor whatever its rule depends on
+	local -A libs=(
+		[OPENSSL_LIB]=$(wazuh_syslib openssl ssl)
+		[CRYPTO_LIB]=$(wazuh_syslib openssl crypto)
+		[ZLIB_LIB]=$(wazuh_syslib zlib z)
+		[SQLITE_LIB]=$(wazuh_syslib sqlite3 sqlite3)
+		[JSON_LIB]=$(wazuh_syslib libcjson cjson)
+		[LIBYAML_LIB]=$(wazuh_syslib yaml-0.1 yaml)
+		[LIBPCRE2_LIB]=$(wazuh_syslib libpcre2-8 pcre2-8)
+		[LIBCURL_LIB]=$(wazuh_syslib libcurl curl)
+		[MSGPACK_LIB]=$(wazuh_syslib msgpack-c msgpack-c)
+		[DBUS_LIB]=$(wazuh_syslib dbus-1 dbus-1)
+		[AUDIT_LIB]=$(wazuh_syslib audit audit)
+	)
+	local var
+	for var in "${!libs[@]}"; do
+		WAZUH_MAKEARGS+=( "${var}=${libs[${var}]}" -o "${libs[${var}]}" )
+	done
+
+	# The sources include "cJSON.h" and "json.hpp", which the bundled copies have in their top directory
+	append-flags $($(tc-getPKG_CONFIG) --cflags libcjson dbus-1) -I"${ESYSROOT}"/usr/include/nlohmann
+
+	# TODO: remove when Wazuh links each module with the libraries it uses:
+	# https://github.com/wazuh/wazuh/issues/42315
+	# Now its modules link only libwazuhext.so, which has all the bundled libraries inside. LIBS reaches the libraries
+	# of the Makefile, LDFLAGS the ones of CMake
+	local link="-Wl,--push-state,--no-as-needed $($(tc-getPKG_CONFIG) --libs openssl zlib sqlite3 libcjson yaml-0.1 \
+		libpcre2-8 libcurl msgpack-c dbus-1 audit) -lbz2 -Wl,--pop-state"
+	WAZUH_MAKEARGS+=( LIBS="${link}" )
+	append-ldflags ${link}
+}
+
+# libbpf-bootstrap of Wazuh clones libbpf, bpftool and vmlinux.h with git, and downloads modern.bpf.c of Wazuh 4.12.0
+# from GitHub, at build time. Here: libbpf and bpftool of ::gentoo, the pinned vmlinux.h, and modern.bpf.c of this
+# version, with the flags of bpf_object() of its tools/cmake/FindBpfObject.cmake
+wazuh_build_ebpf() {
+	local out=src/external/libbpf-bootstrap/build arch=$(tc-arch-kernel) clang sysinc
+
+	clang=$(type -P clang) || die "clang is not in PATH"
+	sysinc=$("${clang}" -v -E - < /dev/null 2>&1 |
+		sed -n '/<...> search starts here:/,/End of search list./{ s| \(/.*\)|-idirafter \1|p }') || die
+
+	mkdir -p "${out}" || die
+	"${clang}" -g -O2 -target bpf -D__TARGET_ARCH_${arch} ${sysinc} -I"${WORKDIR}/vmlinux.h/include/${arch}" \
+		-c src/syscheckd/src/ebpf/src/modern.bpf.c -o "${out}"/modern.bpf.o || die
+	bpftool gen skeleton "${out}"/modern.bpf.o > "${out}"/modern.skel.h || die
+	sed -i 's|<bpf/libbpf.h>|"wrapper_bpf.h"|' "${out}"/modern.skel.h || die
+}
+
+src_compile() {
+	wazuh_build_ebpf
+
+	emake -C src "${WAZUH_MAKEARGS[@]}" build
+
+	# The deb of Wazuh generates ossec.conf in its postinst, for the distro it runs on; Wazuh has no templates for
+	# Gentoo, so its generic Linux ones apply
+	mkdir "${T}"/defaults || die
+	sh gen_ossec.sh conf agent gentoo 0 /var/ossec > "${T}"/defaults/ossec.conf || die
+	# The logs of this host: journald, or the files in /var/log
+	sh add_localfiles.sh /var/ossec >> "${T}"/defaults/ossec.conf || die
+	grep -q '<address>MANAGER_IP</address>' "${T}"/defaults/ossec.conf || die "gen_ossec.sh did not generate ossec.conf"
+}
+
+src_test() {
+	# A build with TEST=yes links fakes of functions into the binaries, so it builds a copy of the tree
+	cp -a "${S}" "${WORKDIR}"/test || die
+	cd "${WORKDIR}"/test || die
+	emake -C src clean
+	wazuh_build_ebpf
+	emake -C src "${WAZUH_MAKEARGS[@]}" TEST=yes build
+
+	local dir
+	for dir in shared_modules/dbsync shared_modules/rsync data_provider wazuh_modules/syscollector syscheckd; do
+		pushd "src/${dir}/build" >/dev/null || die
+		ctest --output-on-failure || die "the tests of ${dir} failed"
+		popd >/dev/null || die
+	done
+}
+
+src_install() {
+	local path
+
+	# The install functions of install.sh, into the image; owners and modes as Wazuh sets them
+	(
+		. ./src/init/dist-detect.sh
+		. ./src/init/shared.sh
+		. ./src/init/functions.sh
+		. ./src/init/wazuh/wazuh.sh
+		. ./src/init/inst-functions.sh
+		INSTYPE=agent
+		INSTALLDIR="${ED}"/var/ossec
+		DIST_NAME=gentoo
+		DIST_VER=0
+		# It would load the policy into the running SELinux
+		InstallSELinuxPolicyPackage() { :; }
+		cd src || exit 1
+		InstallAgent
+	) || die "InstallAgent failed"
+
+	# Created by pkg_postinst when missing, so that an upgrade does not overwrite them
+	mv "${ED}"/var/ossec/etc/local_internal_options.conf "${T}"/defaults/ || die
+	rm -f "${ED}"/var/ossec/etc/{client.keys,localtime,ossec.conf} || die
+
+	while IFS= read -r -d '' path; do
+		keepdir "${path#"${ED}"}"
+	done < <(find "${ED}"/var/ossec -type d -empty -print0)
+
+	insinto /usr/share/${PN}
+	doins "${T}"/defaults/{ossec.conf,local_internal_options.conf}
+
+	# For pkg_config
+	exeinto /usr/libexec/${PN}
+	doexe src/init/register_configure_agent.sh
+
+	sed "s|WAZUH_HOME_TMP|/var/ossec|g" src/init/templates/${PN}.service > "${T}"/${PN}.service || die
+	systemd_dounit "${T}"/${PN}.service
+	newinitd "${FILESDIR}"/${PN}.initd ${PN}
+}
+
+pkg_postinst() {
+	local etc=${EROOT}/var/ossec/etc
+
+	if [[ ! -e ${etc}/ossec.conf ]]; then
+		install -m 0660 -o root -g wazuh "${EROOT}"/usr/share/${PN}/ossec.conf "${etc}"/ || die
+	fi
+	if [[ ! -e ${etc}/local_internal_options.conf ]]; then
+		install -m 0640 -o root -g wazuh "${EROOT}"/usr/share/${PN}/local_internal_options.conf "${etc}"/ || die
+	fi
+	if [[ ! -e ${etc}/client.keys ]]; then
+		install -m 0640 -o root -g wazuh /dev/null "${etc}"/client.keys || die
+	fi
+	if [[ -e ${EROOT}/etc/localtime ]]; then
+		install -m 0640 -o root -g wazuh "${EROOT}"/etc/localtime "${etc}"/localtime || die
+	fi
+	if [[ ! -e ${EROOT}/var/ossec/logs/active-responses.log ]]; then
+		install -m 0660 -o wazuh -g wazuh /dev/null "${EROOT}"/var/ossec/logs/active-responses.log || die
+	fi
+
+	if [[ -z ${REPLACING_VERSIONS} ]]; then
+		elog "Point the agent to a Wazuh server of version ${PV} or newer:"
+		elog "  WAZUH_MANAGER=<address> WAZUH_REGISTRATION_PASSWORD=<password> emerge --config ${CATEGORY}/${PN}"
+		elog "It takes the other variables of the Wazuh deploy too, like WAZUH_REGISTRATION_SERVER:"
+		elog "  https://documentation.wazuh.com/$(ver_cut 1-2)/user-manual/agent/agent-enrollment/deployment-variables/deployment-variables-linux.html"
+		elog "Then enable and start the service with OpenRC:"
+		elog "  rc-update add ${PN} default && rc-service ${PN} start"
+		elog "Or with systemd:"
+		elog "  systemctl enable --now ${PN}"
+	else
+		elog "Restart the agent to run ${PV}: rc-service ${PN} restart, or systemctl restart ${PN}"
+	fi
+}
+
+pkg_config() {
+	[[ -n ${WAZUH_MANAGER} ]] || die "Set WAZUH_MANAGER to the address of the Wazuh server"
+
+	einfo "Pointing the agent to ${WAZUH_MANAGER}"
+	bash "${EROOT}"/usr/libexec/${PN}/register_configure_agent.sh "${EROOT}"/var/ossec || die
+	einfo "Restart the agent, so that it enrolls: rc-service ${PN} restart, or systemctl restart ${PN}"
+}
