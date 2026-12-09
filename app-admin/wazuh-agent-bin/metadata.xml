@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE pkgmetadata SYSTEM "https://www.gentoo.org/dtd/metadata.dtd">
+<pkgmetadata>
+	<maintainer type="person">
+		<email>zdanevich.vitaly@ya.ru</email>
+		<name>Vitaly Zdanevich</name>
+	</maintainer>
+	<longdescription lang="en">
+		Wazuh agent packaged from the official prebuilt amd64 Debian archive of
+		Wazuh. Like the postinst of that archive, it sets the owners and modes of
+		/var/ossec, generates ossec.conf and installs the generic security
+		configuration assessment policies. emerge --config enrolls the agent
+		with the WAZUH_* variables of the Wazuh deploy.
+	</longdescription>
+	<upstream>
+		<remote-id type="github">wazuh/wazuh</remote-id>
+		<bugs-to>https://github.com/wazuh/wazuh/issues</bugs-to>
+	</upstream>
+</pkgmetadata>

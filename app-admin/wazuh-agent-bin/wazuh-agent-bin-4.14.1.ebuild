@@ -1,0 +1,148 @@
+# Copyright 2026 Gentoo Authors
+# Distributed under the terms of the GNU General Public License v2
+
+EAPI=8
+
+inherit systemd unpacker
+
+MY_PN="${PN%-bin}"
+
+DESCRIPTION="Wazuh agent: security monitoring of the host for a Wazuh server"
+HOMEPAGE="https://wazuh.com/ https://github.com/wazuh/wazuh"
+SRC_URI="https://packages.wazuh.com/4.x/apt/pool/main/w/${MY_PN}/${MY_PN}_${PV}-1_amd64.deb"
+S="${WORKDIR}"
+
+LICENSE="GPL-2"
+SLOT="0"
+KEYWORDS="-* ~amd64"
+RESTRICT="strip"
+REQUIRED_USE="elibc_glibc"
+
+# For fowners in src_install and install -g in pkg_postinst
+BDEPEND="
+	acct-group/wazuh
+	acct-user/wazuh
+"
+IDEPEND="${BDEPEND}"
+RDEPEND="
+	${BDEPEND}
+	app-shells/bash
+	>=sys-libs/glibc-2.17
+	virtual/libelf:=
+	virtual/zlib:=
+"
+
+QA_PREBUILT="var/ossec/*"
+# The deb bundles them in /var/ossec/lib
+PROVIDES_EXCLUDE="libbpf.so.1 libgcc_s.so.1 libstdc++.so.6"
+
+src_prepare() {
+	default
+
+	# The postinst of the deb runs these scripts, and then deletes them
+	mv var/ossec/packages_files/agent_installation_scripts scripts || die
+	rmdir var/ossec/packages_files || die
+
+	# In the deb these are placeholders: its postinst generates ossec.conf for the distro, copies /etc/localtime,
+	# and keeps client.keys, ossec.conf and local_internal_options.conf of the previous version.
+	# Here pkg_postinst creates them when they are missing, so that an upgrade does not overwrite them
+	mkdir defaults || die
+	mv var/ossec/etc/local_internal_options.conf defaults/ || die
+	rm var/ossec/etc/{client.keys,localtime,ossec.conf} || die
+}
+
+src_compile() {
+	# Wazuh has no templates for Gentoo, so its generic Linux ones apply, as on any distro it does not know
+	sh scripts/gen_ossec.sh conf agent gentoo 0 /var/ossec > defaults/ossec.conf || die
+	# The logs of this host: journald, or the files in /var/log
+	sh scripts/add_localfiles.sh /var/ossec >> defaults/ossec.conf || die
+	grep -q '<address>MANAGER_IP</address>' defaults/ossec.conf || die "gen_ossec.sh did not generate ossec.conf"
+}
+
+src_install() {
+	local cmd arg path f n=0
+
+	dodir /var
+	cp -a var/ossec "${ED}"/var/ || die
+
+	# The empty directories of the deb, like logs and queue/sockets
+	while IFS= read -r -d '' path; do
+		keepdir "/${path}"
+	done < <(find var/ossec -type d -empty -print0)
+
+	fowners -h -R root:root /var/ossec
+
+	# The owners and modes that the postinst of the deb sets with restore-permissions.sh
+	while read -r cmd arg path; do
+		[[ -e ${ED}${path} ]] || continue
+		case ${cmd} in
+			chown) fowners "${arg}" "${path}" ;;
+			chmod) fperms "${arg}" "${path}" ;;
+		esac
+		n=$(( n + 1 ))
+	done < <(sed -nE \
+		-e "s|^chown -- '([^']+)' '([^']+)'.*|chown \1 \2|p" \
+		-e "s|^chmod ([0-7]+) '([^']+)'.*|chmod \1 \2|p" \
+		scripts/restore-permissions.sh)
+	(( n > 100 )) || die "restore-permissions.sh has a new format: only ${n} of its lines were applied"
+
+	# The policies of the security configuration assessment: the deb installs those of the distro,
+	# and the generic ones on a distro it does not know
+	insinto /var/ossec/ruleset/sca
+	insopts -m 0640 -o root -g wazuh
+	for f in $(<scripts/sca/generic/sca.files); do
+		doins "scripts/sca/${f}"
+	done
+	insopts -m 0644
+
+	insinto /usr/share/${PN}
+	doins defaults/{ossec.conf,local_internal_options.conf}
+
+	# For pkg_config
+	exeinto /usr/libexec/${PN}
+	doexe scripts/src/init/register_configure_agent.sh
+
+	systemd_dounit usr/lib/systemd/system/${MY_PN}.service
+	newinitd "${FILESDIR}"/${MY_PN}.initd ${MY_PN}
+}
+
+pkg_postinst() {
+	local etc=${EROOT}/var/ossec/etc
+
+	if [[ ! -e ${etc}/ossec.conf ]]; then
+		install -m 0660 -o root -g wazuh "${EROOT}"/usr/share/${PN}/ossec.conf "${etc}"/ || die
+	fi
+	if [[ ! -e ${etc}/local_internal_options.conf ]]; then
+		install -m 0640 -o root -g wazuh "${EROOT}"/usr/share/${PN}/local_internal_options.conf "${etc}"/ || die
+	fi
+	if [[ ! -e ${etc}/client.keys ]]; then
+		install -m 0640 -o root -g wazuh /dev/null "${etc}"/client.keys || die
+	fi
+	if [[ -e ${EROOT}/etc/localtime ]]; then
+		install -m 0640 -o root -g wazuh "${EROOT}"/etc/localtime "${etc}"/localtime || die
+	fi
+	if [[ ! -e ${EROOT}/var/ossec/logs/active-responses.log ]]; then
+		install -m 0660 -o wazuh -g wazuh /dev/null "${EROOT}"/var/ossec/logs/active-responses.log || die
+	fi
+
+	if [[ -z ${REPLACING_VERSIONS} ]]; then
+		elog "Point the agent to a Wazuh server of version ${PV} or newer:"
+		elog "  WAZUH_MANAGER=<address> WAZUH_REGISTRATION_PASSWORD=<password> emerge --config ${CATEGORY}/${PN}"
+		elog "It takes the other variables of the Wazuh deploy too, like WAZUH_REGISTRATION_SERVER:"
+		elog "  https://documentation.wazuh.com/$(ver_cut 1-2)/user-manual/agent/agent-enrollment/deployment-variables/deployment-variables-linux.html"
+		elog "Then enable and start the service with OpenRC:"
+		elog "  rc-update add ${MY_PN} default && rc-service ${MY_PN} start"
+		elog "Or with systemd:"
+		elog "  systemctl enable --now ${MY_PN}"
+	else
+		elog "Restart the agent to run ${PV}: rc-service ${MY_PN} restart, or systemctl restart ${MY_PN}"
+	fi
+}
+
+pkg_config() {
+	[[ -n ${WAZUH_MANAGER} ]] || die "Set WAZUH_MANAGER to the address of the Wazuh server"
+
+	einfo "Pointing the agent to ${WAZUH_MANAGER}"
+	bash "${EROOT}"/usr/libexec/${PN}/register_configure_agent.sh "${EROOT}"/var/ossec || die
+	einfo "Restart the agent, so that it enrolls: rc-service ${MY_PN} restart, or systemctl restart ${MY_PN}"
+}
