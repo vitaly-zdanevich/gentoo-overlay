@@ -94,6 +94,7 @@ BDEPEND="
 	dev-build/cmake
 	dev-build/libtool
 	dev-util/bpftool
+	dev-util/patchelf
 	llvm-core/clang
 	virtual/pkgconfig
 "
@@ -107,8 +108,11 @@ PATCHES=(
 	"${FILESDIR}"/${P}-filesystem.patch
 )
 
-# The CMake of the modules sets CMAKE_CXX_FLAGS_RELEASE to "-O3 -s" with GCC, and links them stripped
-QA_PRESTRIPPED="var/ossec/lib/.* var/ossec/bin/.*"
+# The CMake of the modules sets CMAKE_CXX_FLAGS_RELEASE to "-O3 -s" with GCC, and links them stripped; the Makefile
+# strips the programs of active-response
+QA_PRESTRIPPED="var/ossec/lib/.* var/ossec/bin/.* var/ossec/active-response/bin/.*"
+# The eBPF object for the kernel, which loads it through libbpf; not a library of ld.so
+QA_WX_LOAD="var/ossec/lib/modern.bpf.o"
 
 # The arguments of make for the libraries of ::gentoo, filled in src_configure
 WAZUH_MAKEARGS=()
@@ -359,6 +363,23 @@ src_install() {
 	# Created by pkg_postinst when missing, so that an upgrade does not overwrite them
 	mv "${ED}"/var/ossec/etc/local_internal_options.conf "${T}"/defaults/ || die
 	rm -f "${ED}"/var/ossec/etc/{client.keys,localtime,ossec.conf} || die
+
+	# The CMake of the modules puts its build directories into their RUNPATH, next to $ORIGIN: only the $ORIGIN ones
+	# stay, and the directory of the libraries when none is left
+	local file rpath dir keep
+	while IFS= read -r -d '' file; do
+		rpath=$(patchelf --print-rpath "${file}" 2>/dev/null) || continue
+		[[ ${rpath} == *"${WORKDIR}"* ]] || continue
+		keep=()
+		for dir in ${rpath//:/ }; do
+			[[ ${dir} == "${WORKDIR}"* ]] || keep+=( "${dir}" )
+		done
+		if [[ ${#keep[@]} -eq 0 ]]; then
+			[[ ${file} == */lib/* ]] && keep=( '$ORIGIN' ) || keep=( '$ORIGIN/../lib' )
+		fi
+		rpath=$(IFS=:; echo "${keep[*]}")
+		patchelf --set-rpath "${rpath}" "${file}" || die
+	done < <(find "${ED}"/var/ossec -type f -print0)
 
 	while IFS= read -r -d '' path; do
 		keepdir "${path#"${ED}"}"
