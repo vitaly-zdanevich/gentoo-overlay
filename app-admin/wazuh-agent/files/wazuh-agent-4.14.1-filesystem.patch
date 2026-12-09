@@ -1,0 +1,58 @@
+Include <filesystem> where std::filesystem is used: GCC 13 and newer do not include it through other
+headers, and GCC 16 fails on these files. The 4.14.13 branch of Wazuh still lacks these includes.
+
+diff -ruN a/src/data_provider/src/packages/packageLinuxParserDeb.cpp b/src/data_provider/src/packages/packageLinuxParserDeb.cpp
+--- a/src/data_provider/src/packages/packageLinuxParserDeb.cpp
++++ b/src/data_provider/src/packages/packageLinuxParserDeb.cpp
+@@ -11,6 +11,7 @@
+ 
+ #include "sharedDefs.h"
+ #include "packageLinuxParserHelper.h"
++#include <filesystem>
+ #include <fstream>
+ #include <iostream>
+ #include <unordered_set>
+diff -ruN a/src/data_provider/src/packages/packageLinuxParserRpm.cpp b/src/data_provider/src/packages/packageLinuxParserRpm.cpp
+--- a/src/data_provider/src/packages/packageLinuxParserRpm.cpp
++++ b/src/data_provider/src/packages/packageLinuxParserRpm.cpp
+@@ -18,6 +18,7 @@
+ #include "filesystemHelper.h"
+ #include "stringHelper.h"
+ #include "rpmlib.h"
++#include <filesystem>
+ 
+ void getRpmInfo(std::function<void(nlohmann::json&)> callback)
+ {
+diff -ruN a/src/data_provider/src/packages/packagesPYPI.hpp b/src/data_provider/src/packages/packagesPYPI.hpp
+--- a/src/data_provider/src/packages/packagesPYPI.hpp
++++ b/src/data_provider/src/packages/packagesPYPI.hpp
+@@ -19,6 +19,7 @@
+ #include "sharedDefs.h"
+ #include "stringHelper.h"
+ #include "utilsWrapperLinux.hpp"
++#include <filesystem>
+ #include <iostream>
+ #include <set>
+ #include <unordered_set>
+diff -ruN a/src/shared_modules/keystore/src/keyStore.cpp b/src/shared_modules/keystore/src/keyStore.cpp
+--- a/src/shared_modules/keystore/src/keyStore.cpp
++++ b/src/shared_modules/keystore/src/keyStore.cpp
+@@ -3,6 +3,7 @@
+ #include "loggerHelper.h"
+ #include "rocksDBWrapper.hpp"
+ #include "rsaHelper.hpp"
++#include <filesystem>
+ 
+ // Database constants, based on the keystore path.
+ constexpr auto DATABASE_PATH {"queue/keystore"};
+diff -ruN a/src/shared_modules/utils/socketServer.hpp b/src/shared_modules/utils/socketServer.hpp
+--- a/src/shared_modules/utils/socketServer.hpp
++++ b/src/shared_modules/utils/socketServer.hpp
+@@ -14,6 +14,7 @@
+ #include "epollWrapper.hpp"
+ #include "osPrimitives.hpp"
+ #include "socketWrapper.hpp"
++#include <filesystem>
+ #include <atomic>
+ #include <iostream>
+ #include <memory>

@@ -13,8 +13,9 @@ HTTP_REQUEST_COMMIT="cd50797cfe03c27f3759bdc243fecca6f7535d35"
 # libbpf-bootstrap of Wazuh clones the main branch
 VMLINUX_H_COMMIT="c32912840154a82205530cd6d498b346ac73a6d1"
 
-# Bundled always: ::gentoo has no package for them, or not the version or the API that Wazuh needs
-WAZUH_DEPS=( libdb pacman procps rpm )
+# Bundled always: ::gentoo has no package for them, or not the version or the API that Wazuh needs; cpp-httplib, a
+# header for the tests, because src/CMakeLists.txt downloads it when missing
+WAZUH_DEPS=( cpp-httplib libdb pacman procps rpm )
 # Bundled with USE=-system-libs, from ::gentoo with USE=system-libs
 WAZUH_DEPS_SYSTEM=(
 	audit-userspace bzip2 cJSON curl dbus libarchive libpcre2 libyaml lua msgpack openssl popt sqlite zlib
@@ -41,8 +42,8 @@ SRC_URI="
 	!system-libs? (
 		$(wazuh_deps_uri "${WAZUH_DEPS_SYSTEM[@]}")
 		https://packages.wazuh.com/deps/21/libraries/sources/nlohmann.tar.gz -> wazuh-deps-21-nlohmann.tar.gz
-		test? ( $(wazuh_deps_uri "${WAZUH_DEPS_TEST[@]}") )
 	)
+	test? ( $(wazuh_deps_uri "${WAZUH_DEPS_TEST[@]}") )
 "
 S="${WORKDIR}/wazuh-${PV}"
 
@@ -82,13 +83,7 @@ RDEPEND="
 "
 DEPEND="
 	${COMMON_DEPEND}
-	system-libs? (
-		dev-cpp/nlohmann_json
-		test? (
-			dev-cpp/benchmark
-			dev-cpp/gtest
-		)
-	)
+	system-libs? ( dev-cpp/nlohmann_json )
 	test? ( dev-util/cmocka )
 "
 # acct-* for install -o and -g in src_install and pkg_postinst
@@ -105,6 +100,8 @@ PATCHES=(
 	# TODO: remove with 4.14.2, which has it: GCC 13 and newer do not include <cstdint> through <string>
 	# https://github.com/wazuh/wazuh/commit/d2a7c467a2768e7bbd654db25f1669bf3ecc9a9c
 	"${FILESDIR}"/${P}-cstdint.patch
+	# TODO: remove when Wazuh includes <filesystem> in these files; its branch 4.14.13 does not yet
+	"${FILESDIR}"/${P}-filesystem.patch
 )
 
 # The CMake of the modules sets CMAKE_CXX_FLAGS_RELEASE to "-O3 -s" with GCC, and links them stripped
@@ -138,6 +135,16 @@ src_unpack() {
 
 src_prepare() {
 	default
+
+	# src/CMakeLists.txt downloads nlohmann, googletest, benchmark and cpp-httplib into src/external when they are
+	# missing there: no network in the sandbox, and the old nlohmann of Wazuh next to the one of the system mixes two
+	# ABIs of basic_json. The tests use googletest and benchmark of Wazuh; without the tests, empty directories
+	if use system-libs; then
+		ln -s "${ESYSROOT}"/usr/include/nlohmann src/external/nlohmann || die
+	fi
+	if ! use test; then
+		mkdir src/external/{benchmark,googletest} || die
+	fi
 
 	if use system-libs; then
 		# make passes the variables of the libraries to its recursive calls, where the rules of the bundled copies
