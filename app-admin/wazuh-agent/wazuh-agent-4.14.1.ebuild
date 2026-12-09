@@ -111,8 +111,8 @@ PATCHES=(
 # The CMake of the modules sets CMAKE_CXX_FLAGS_RELEASE to "-O3 -s" with GCC, and links them stripped; the Makefile
 # strips the programs of active-response
 QA_PRESTRIPPED="var/ossec/lib/.* var/ossec/bin/.* var/ossec/active-response/bin/.*"
-# The eBPF object for the kernel, which loads it through libbpf; not a library of ld.so
-QA_WX_LOAD="var/ossec/lib/modern.bpf.o"
+# The eBPF object for the kernel, which loads it through libbpf; not a library of ld.so, so it has no .note.GNU-stack
+QA_EXECSTACK="var/ossec/lib/modern.bpf.o"
 
 # The arguments of make for the libraries of ::gentoo, filled in src_configure
 WAZUH_MAKEARGS=()
