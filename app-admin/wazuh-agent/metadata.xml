@@ -15,7 +15,7 @@
 		<flag name="system-libs">
 			Link the libraries of the system, like <pkg>dev-libs/openssl</pkg> and
 			<pkg>net-misc/curl</pkg>, instead of the copies that Wazuh bundles;
-			procps, pacman, rpm and Berkeley DB stay bundled
+			audit, procps, pacman, rpm and Berkeley DB stay bundled
 		</flag>
 	</use>
 	<upstream>

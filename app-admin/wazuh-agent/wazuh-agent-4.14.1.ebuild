@@ -13,12 +13,13 @@ HTTP_REQUEST_COMMIT="cd50797cfe03c27f3759bdc243fecca6f7535d35"
 # libbpf-bootstrap of Wazuh clones the main branch
 VMLINUX_H_COMMIT="c32912840154a82205530cd6d498b346ac73a6d1"
 
-# Bundled always: ::gentoo has no package for them, or not the version or the API that Wazuh needs; cpp-httplib, a
-# header for the tests, because src/CMakeLists.txt downloads it when missing
-WAZUH_DEPS=( cpp-httplib libdb pacman procps rpm )
+# Bundled always: ::gentoo has no package for them, or not the version or the API that Wazuh needs; audit, because
+# Wazuh includes its lib/private.h, which sys-process/audit does not install; cpp-httplib, a header for the tests,
+# because src/CMakeLists.txt downloads it when missing
+WAZUH_DEPS=( audit-userspace cpp-httplib libdb pacman procps rpm )
 # Bundled with USE=-system-libs, from ::gentoo with USE=system-libs
 WAZUH_DEPS_SYSTEM=(
-	audit-userspace bzip2 cJSON curl dbus libarchive libpcre2 libyaml lua msgpack openssl popt sqlite zlib
+	bzip2 cJSON curl dbus libarchive libpcre2 libyaml lua msgpack openssl popt sqlite zlib
 )
 WAZUH_DEPS_TEST=( benchmark googletest )
 
@@ -73,7 +74,6 @@ COMMON_DEPEND="
 		dev-libs/popt
 		net-misc/curl
 		sys-apps/dbus
-		sys-process/audit:=
 		virtual/zlib:=
 	)
 "
@@ -89,7 +89,10 @@ DEPEND="
 # acct-* for install -o and -g in src_install and pkg_postinst
 BDEPEND="
 	${ACCT_DEPEND}
+	dev-build/autoconf
+	dev-build/automake
 	dev-build/cmake
+	dev-build/libtool
 	dev-util/bpftool
 	llvm-core/clang
 	virtual/pkgconfig
@@ -173,7 +176,7 @@ src_prepare() {
 		# older than the system library; for curl, whose Makefile depends on OpenSSL, a configure and a Makefile that
 		# do nothing
 		local dir
-		for dir in audit-userspace curl libarchive libyaml popt/build; do
+		for dir in curl libarchive libyaml popt/build; do
 			mkdir -p src/external/${dir} || die
 			touch -d @0 src/external/${dir}/Makefile || die
 		done
@@ -229,7 +232,6 @@ src_configure() {
 		[LIBCURL_LIB]=$(wazuh_syslib libcurl curl)
 		[MSGPACK_LIB]=$(wazuh_syslib msgpack-c msgpack-c)
 		[DBUS_LIB]=$(wazuh_syslib dbus-1 dbus-1)
-		[AUDIT_LIB]=$(wazuh_syslib audit audit)
 		[LUA_LIB]=$(wazuh_syslib lua5.4 lua5.4)
 		[POPT_LIB]=$(wazuh_syslib popt popt)
 		[LIBARCHIVE_LIB]=$(wazuh_syslib libarchive archive)
@@ -262,7 +264,7 @@ src_configure() {
 	# binaries of the Makefile, through OSSEC_LDFLAGS, and the ones of CMake; not LIBS as an argument of make, which
 	# would reach the make of the bundled libraries too
 	local link="-Wl,--push-state,--no-as-needed $($(tc-getPKG_CONFIG) --libs openssl zlib sqlite3 libcjson yaml-0.1 \
-		libpcre2-8 libcurl msgpack-c dbus-1 audit lua5.4 popt libarchive) -lbz2 -Wl,--pop-state"
+		libpcre2-8 libcurl msgpack-c dbus-1 lua5.4 popt libarchive) -lbz2 -Wl,--pop-state"
 	# Not append-ldflags: it warns about each -l, and CMake has no other variable for them
 	export LDFLAGS="${LDFLAGS} ${link}"
 }
