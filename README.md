@@ -215,8 +215,10 @@ The overlay carries the package-validation layers used by gentoo-zh:
 - [`pkgcheck`](.github/workflows/pkgcheck.yml) runs for pull requests, pushes to
   `main`, and manual dispatches. Pull requests also receive one updated comment
   that distinguishes newly introduced findings from existing findings.
-- [`emerge`](.github/workflows/emerge-on-pr.yml) builds and installs every
-  changed package from source in current official Gentoo stage3 containers. It
+- [`emerge`](.github/workflows/emerge.yml) builds and installs every
+  changed package from source in current official Gentoo stage3 containers, for
+  pull requests and pushes to `main`; a manual dispatch builds the packages it
+  is given, like `app-admin/wazuh-agent`. It
   tests amd64 desktop OpenRC and systemd profiles, plus the arm64 desktop
   systemd profile for arm64-keyworded packages. Official signed Gentoo binary
   packages are used only for dependencies.
@@ -230,7 +232,8 @@ budget.
 Ebuilds execute inside disposable, unprivileged hosted-runner containers. The
 emerge workflow therefore uses the `pull_request` event, a read-only token, no
 secrets, and checkouts without persisted credentials. It must not be changed to
-`pull_request_target`.
+`pull_request_target`. Its `push` and `workflow_dispatch` events build only
+commits of `main`, which only the maintainer writes.
 
 Related documentation and precedents:
 
