@@ -279,7 +279,9 @@ wazuh_build_ebpf() {
 wazuh_make() {
 	# TODO: remove when Wazuh builds libdb before the module that includes its db.h, which is not built without the
 	# precompiled dependencies: https://github.com/wazuh/wazuh/pull/41766
-	emake -C src "${WAZUH_MAKEARGS[@]}" "$@" external/libdb/build_unix/.libs/libdb-18.1.a
+	# C17 for the bundled Berkeley DB 18.1: its function pointers have no prototypes, "int (*)()", which C23, the
+	# default of GCC 15 and newer, reads as "int (*)(void)"
+	CFLAGS="${CFLAGS} -std=gnu17" emake -C src "${WAZUH_MAKEARGS[@]}" "$@" external/libdb/build_unix/.libs/libdb-18.1.a
 
 	emake -C src "${WAZUH_MAKEARGS[@]}" "$@" build
 }
