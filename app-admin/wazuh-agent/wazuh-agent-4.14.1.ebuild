@@ -127,6 +127,32 @@ src_unpack() {
 		-C "${WORKDIR}"/vmlinux.h || die
 }
 
+src_prepare() {
+	default
+
+	if use system-libs; then
+		# make passes the variables of the libraries to its recursive calls, where the rules of the bundled copies
+		# run again. The rules that configure and build in the directory of the bundled copy find a Makefile there,
+		# older than the system library; for curl, whose Makefile depends on OpenSSL, a configure and a Makefile that
+		# do nothing
+		local dir
+		for dir in audit-userspace curl libarchive libyaml popt/build; do
+			mkdir -p src/external/${dir} || die
+			touch -d @0 src/external/${dir}/Makefile || die
+		done
+		mkdir src/external/curl/lib || die
+		printf '#!/bin/sh\n' > src/external/curl/configure || die
+		chmod +x src/external/curl/configure || die
+		printf 'all:\n\t@:\n' > src/external/curl/lib/Makefile || die
+	fi
+
+	# A build with TEST=yes links fakes of functions into the binaries, so src_test builds a copy of the tree; not
+	# "make clean" of the built one, which would run make clean in the directories above
+	if use test; then
+		cp -a "${S}" "${WORKDIR}"/test || die
+	fi
+}
+
 # The path of the shared library <name> of the pkg-config module <module>
 wazuh_syslib() {
 	local libdir
@@ -146,12 +172,15 @@ src_configure() {
 		USE_SELINUX=no
 	)
 
+	# lib/gentagtbl.sh of the bundled rpm runs ${AWK}; without it, the table of the RPM tags is empty
+	export AWK=awk
+
 	if ! use system-libs; then
 		return 0
 	fi
 
 	# Each library of the Makefile is a variable with the path of its bundled static library; the path of the
-	# system library instead, and -o so that make never builds the bundled one, nor whatever its rule depends on
+	# system library instead. Not make -o: make does not pass it to its recursive calls
 	local -A libs=(
 		[OPENSSL_LIB]=$(wazuh_syslib openssl ssl)
 		[CRYPTO_LIB]=$(wazuh_syslib openssl crypto)
@@ -170,8 +199,10 @@ src_configure() {
 	)
 	local var
 	for var in "${!libs[@]}"; do
-		WAZUH_MAKEARGS+=( "${var}=${libs[${var}]}" -o "${libs[${var}]}" )
+		WAZUH_MAKEARGS+=( "${var}=${libs[${var}]}" )
 	done
+	# The object files that the rules of cJSON, SQLite and msgpack build their libraries from
+	WAZUH_MAKEARGS+=( cjson_o= sqlite_o= msgpack_o= )
 
 	# The bundled rpm takes the headers of Lua and popt from these paths, which point to the bundled copies; its
 	# CMakeLists.txt has only "../lua/install/include", and Gentoo has the headers of Lua in /usr/include/lua5.4
@@ -238,10 +269,8 @@ src_compile() {
 }
 
 src_test() {
-	# A build with TEST=yes links fakes of functions into the binaries, so it builds a copy of the tree
-	cp -a "${S}" "${WORKDIR}"/test || die
+	# The copy of src_prepare
 	cd "${WORKDIR}"/test || die
-	emake -C src clean
 	wazuh_build_ebpf
 	emake -C src "${WAZUH_MAKEARGS[@]}" TEST=yes build
 
