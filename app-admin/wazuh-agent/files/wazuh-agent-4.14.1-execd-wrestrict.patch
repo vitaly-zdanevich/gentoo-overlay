@@ -1,0 +1,17 @@
+Copy the active response command of a duplicate name with memcpy: GCC 16 warns that the snprintf
+may overlap (-Wrestrict), which Portage reports as severe, although the loop has j < exec_size.
+Wazuh 4.14.9 rewrote this code with a dynamic table.
+
+--- a/src/os_execd/exec.c
++++ b/src/os_execd/exec.c
+@@ -127,7 +127,9 @@
+         for (j = 0; j < exec_size; j++) {
+             if (strcmp(exec_names[j], exec_names[exec_size]) == 0) {
+                 if (exec_cmd[j][0] == '\0') {
+-                    snprintf(exec_cmd[j], sizeof(exec_cmd[j]), "%s", exec_cmd[exec_size]);
++                    /* j < exec_size: two different entries of the same size. snprintf made GCC warn that
++                     * they may overlap (-Wrestrict) */
++                    memcpy(exec_cmd[j], exec_cmd[exec_size], sizeof(exec_cmd[j]));
+                     dup_entry = 1;
+                     break;
+                 } else if (exec_cmd[exec_size][0] == '\0') {

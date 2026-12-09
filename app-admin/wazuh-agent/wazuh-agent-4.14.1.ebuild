@@ -106,6 +106,11 @@ PATCHES=(
 	"${FILESDIR}"/${P}-cstdint.patch
 	# TODO: remove when Wazuh includes <filesystem> in these files; its branch 4.14.13 does not yet
 	"${FILESDIR}"/${P}-filesystem.patch
+	# TODO: remove with 4.14.9, which rewrote this code: GCC 16 warns about a snprintf of exec.c (-Wrestrict)
+	# https://github.com/wazuh/wazuh/pull/38509
+	"${FILESDIR}"/${P}-execd-wrestrict.patch
+	# TODO: remove when Wazuh does not pass TARGET to the CMake of syscollector, which does not use it
+	"${FILESDIR}"/${P}-syscollector-target.patch
 )
 
 # The CMake of the modules sets CMAKE_CXX_FLAGS_RELEASE to "-O3 -s" with GCC, and links them stripped; the Makefile
