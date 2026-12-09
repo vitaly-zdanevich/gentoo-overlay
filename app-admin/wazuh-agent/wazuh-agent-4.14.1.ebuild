@@ -146,6 +146,22 @@ src_prepare() {
 		# shared library under any name
 		mkdir src/external/openssl || die
 		ln -s "$(wazuh_syslib openssl crypto)" src/external/openssl/libcrypto.a || die
+
+		# The sources include headers by their path in the bundled copies, like "../external/libpcre2/include/pcre2.h":
+		# the headers of the system there. Files, not directories, so that no -I of the Makefile becomes /usr/include
+		local link
+		for link in \
+			cJSON/cJSON.h:cjson/cJSON.h \
+			curl/include/curl:curl \
+			libpcre2/include/pcre2.h:pcre2.h \
+			libyaml/include/yaml.h:yaml.h \
+			sqlite/sqlite3.h:sqlite3.h \
+			zlib/zconf.h:zconf.h \
+			zlib/zlib.h:zlib.h
+		do
+			mkdir -p "src/external/$(dirname "${link%%:*}")" || die
+			ln -s "${ESYSROOT}/usr/include/${link#*:}" "src/external/${link%%:*}" || die
+		done
 	fi
 	if ! use test; then
 		mkdir src/external/{benchmark,googletest} || die
