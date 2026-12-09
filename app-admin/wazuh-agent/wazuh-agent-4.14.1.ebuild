@@ -275,10 +275,18 @@ wazuh_build_ebpf() {
 	sed -i 's|<bpf/libbpf.h>|"wrapper_bpf.h"|' "${out}"/modern.skel.h || die
 }
 
+# The build of the agent, in the current directory, with the extra arguments of make
+wazuh_make() {
+	# TODO: remove when Wazuh builds libdb before the module that includes its db.h, which is not built without the
+	# precompiled dependencies: https://github.com/wazuh/wazuh/pull/41766
+	emake -C src "${WAZUH_MAKEARGS[@]}" "$@" external/libdb/build_unix/.libs/libdb-18.1.a
+
+	emake -C src "${WAZUH_MAKEARGS[@]}" "$@" build
+}
+
 src_compile() {
 	wazuh_build_ebpf
-
-	emake -C src "${WAZUH_MAKEARGS[@]}" build
+	wazuh_make
 
 	# The deb of Wazuh generates ossec.conf in its postinst, for the distro it runs on; Wazuh has no templates for
 	# Gentoo, so its generic Linux ones apply
@@ -293,7 +301,7 @@ src_test() {
 	# The copy of src_prepare
 	cd "${WORKDIR}"/test || die
 	wazuh_build_ebpf
-	emake -C src "${WAZUH_MAKEARGS[@]}" TEST=yes build
+	wazuh_make TEST=yes
 
 	local dir
 	for dir in shared_modules/dbsync shared_modules/rsync data_provider wazuh_modules/syscollector syscheckd; do
