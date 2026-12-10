@@ -10,7 +10,10 @@
 	</use>
 	<longdescription>
 		Claude Code is an agentic coding tool that lives in your terminal.
-		This package drops the bottom rule of the prompt on every build.
+		Up to 2.1.337 this package drops the bottom rule of the prompt, the
+		blank row above the prompt and the blank row under its footer. From
+		2.1.339 the executable is compiled ahead of time, so it is installed
+		as it is.
 		With USE=settings it also installs spinner-to-status under
 		/usr/share/claude-code and pins the dark theme, the classic renderer,
 		high effort for Opus 5.5, the gopls language server, and WebFetch
