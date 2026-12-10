@@ -3,7 +3,7 @@
 
 EAPI=8
 
-inherit systemd toolchain-funcs
+inherit linux-info optfeature systemd toolchain-funcs
 
 # DEPS_VERSION in src/Makefile: the version of the tarballs of packages.wazuh.com/deps
 DEPS_VERSION=47
@@ -118,6 +118,17 @@ PATCHES=(
 QA_PRESTRIPPED="var/ossec/lib/.* var/ossec/bin/.* var/ossec/active-response/bin/.*"
 # The eBPF object for the kernel, which loads it through libbpf; not a library of ld.so, so it has no .note.GNU-stack
 QA_EXECSTACK="var/ossec/lib/modern.bpf.o"
+
+# Who-data of the file integrity monitoring: the user and the process that changed a file. Without both providers,
+# Wazuh watches those files in real time through inotify, without who-data. The provider audit, the default, also needs
+# auditd of sys-process/audit; the provider ebpf, on kernels 6.8 and newer, bpf in CONFIG_LSM or in lsm= of the kernel
+CONFIG_CHECK="~AUDIT ~BPF_SYSCALL ~DEBUG_INFO_BTF ~KPROBES ~BPF_EVENTS ~BPF_LSM"
+WARNING_AUDIT="CONFIG_AUDIT: for who-data with the provider audit, the default, and for the audit log"
+WARNING_BPF_SYSCALL="CONFIG_BPF_SYSCALL: for who-data with the provider ebpf"
+WARNING_DEBUG_INFO_BTF="CONFIG_DEBUG_INFO_BTF: for who-data with the provider ebpf"
+WARNING_KPROBES="CONFIG_KPROBES: for who-data with the provider ebpf"
+WARNING_BPF_EVENTS="CONFIG_BPF_EVENTS: for who-data with the provider ebpf"
+WARNING_BPF_LSM="CONFIG_BPF_LSM: for who-data with the provider ebpf"
 
 # The arguments of make for the libraries of ::gentoo, filled in src_configure
 WAZUH_MAKEARGS=()
@@ -432,6 +443,8 @@ pkg_postinst() {
 	else
 		elog "Restart the agent to run ${PV}: rc-service ${PN} restart, or systemctl restart ${PN}"
 	fi
+
+	optfeature "who-data of the file integrity monitoring with the provider audit, and the audit log" sys-process/audit
 }
 
 pkg_config() {
