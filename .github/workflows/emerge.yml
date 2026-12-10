@@ -262,6 +262,10 @@ jobs:
           PORTAGE_ELOG_SYSTEM="save"
           FETCHCOMMAND="\${FETCHCOMMAND} --no-verbose"
           RESUMECOMMAND="\${RESUMECOMMAND} --no-verbose"
+          # The container has no kernel sources and no /proc/config.gz, so linux-info would warn that it cannot
+          # check the CONFIG_CHECK of an ebuild; these switches of linux-info for chroots skip the check
+          SKIP_KERNEL_CHECK="1"
+          CHECKCONFIG_DONOTHING="1"
           EOF
           cat /etc/portage/make.conf
 
