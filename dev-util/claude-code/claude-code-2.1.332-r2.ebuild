@@ -37,8 +37,9 @@ QA_PREBUILT="opt/bin/claude"
 RDEPEND="sys-apps/ripgrep"
 BDEPEND="${PYTHON_DEPS}"
 
-IUSE="cpu_flags_x86_avx cpu_flags_x86_avx2 settings"
-REQUIRED_USE="amd64? ( cpu_flags_x86_avx cpu_flags_x86_avx2 )"
+# Claude Code runs on an Ivy Bridge CPU, which has AVX but no AVX2
+IUSE="cpu_flags_x86_avx settings"
+REQUIRED_USE="amd64? ( cpu_flags_x86_avx )"
 
 RESTRICT="bindist mirror strip"
 

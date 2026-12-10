@@ -292,6 +292,17 @@ jobs:
           install -dm775 -o root -g portage /var/cache/distfiles
           install -dm775 -o portage -g portage /var/cache/distfiles/git3-src
 
+      # The stage3 sets no CPU flags, so an ebuild that requires one, like the AVX of dev-util/claude-code, cannot
+      # be emerged. Give the target the flags of the runner's CPU, and only the target: its dependencies still match
+      # their binary packages. cpuid2cpuflags prints its own */*, which is dropped.
+      - name: Set the CPU flags of the runner for the target
+        run: |
+          emerge --getbinpkg --oneshot --quiet app-portage/cpuid2cpuflags
+          flags=$(cpuid2cpuflags)
+          mkdir -p /etc/portage/package.use
+          echo "${CI_TARGET} ${flags#'*/* '}" > /etc/portage/package.use/00cpu-flags
+          cat /etc/portage/package.use/00cpu-flags
+
       - name: Install dependencies
         run: |
           emerge --onlydeps --getbinpkg --with-bdeps=y --jobs 1 --quiet --verbose \
