@@ -111,6 +111,10 @@ PATCHES=(
 	"${FILESDIR}"/${P}-execd-wrestrict.patch
 	# TODO: remove when Wazuh does not pass TARGET to the CMake of syscollector, which does not use it
 	"${FILESDIR}"/${P}-syscollector-target.patch
+	# TODO: remove when Wazuh builds libdb before sysinfo, which includes its db.h, and as C99: without the
+	# precompiled dependencies nothing builds it first, and its function pointers without prototypes, "int (*)()",
+	# fail under C23, the default of GCC 15 and newer: https://github.com/wazuh/wazuh/pull/41766
+	"${FILESDIR}"/${P}-libdb.patch
 )
 
 # The CMake of the modules sets CMAKE_CXX_FLAGS_RELEASE to "-O3 -s" with GCC, and links them stripped; the Makefile
@@ -320,12 +324,6 @@ wazuh_build_ebpf() {
 
 # The build of the agent, in the current directory, with the extra arguments of make
 wazuh_make() {
-	# TODO: remove when Wazuh builds libdb before the module that includes its db.h, which is not built without the
-	# precompiled dependencies: https://github.com/wazuh/wazuh/pull/41766
-	# C17 for the bundled Berkeley DB 18.1: its function pointers have no prototypes, "int (*)()", which C23, the
-	# default of GCC 15 and newer, reads as "int (*)(void)"
-	CFLAGS="${CFLAGS} -std=gnu17" emake -C src "${WAZUH_MAKEARGS[@]}" "$@" external/libdb/build_unix/.libs/libdb-18.1.a
-
 	emake -C src "${WAZUH_MAKEARGS[@]}" "$@" build
 }
 
