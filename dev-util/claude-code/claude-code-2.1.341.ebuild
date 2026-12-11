@@ -52,21 +52,27 @@ src_install() {
 	insinto /etc/${PN}
 	newins "${FILESDIR}/managed-settings-native.json" managed-settings.json
 
+	# Draws the replies without the 2-column indent. It loads only from a folder named in CLAUDE_CODE_PLUGIN_DIRS:
+	# by USE=settings below, or by the env block of ~/.claude/settings.json, which a managed one would override.
+	insinto /usr/share/${PN}
+	doins -r "${FILESDIR}"/full-width-replies
+
 	# Off by default: ~/.claude stays in charge. These files override that.
 	if use settings; then
-		# CLAUDE_CODE_PLUGIN_DIRS is a path.delimiter list of absolute plugin roots.
-		dodir /usr/share/${PN}
 		cp -a "${FILESDIR}"/spinner-to-status "${ED}/usr/share/${PN}/" || die
 
+		# CLAUDE_CODE_PLUGIN_DIRS is a path.delimiter list of absolute plugin roots. This one drop-in names every
+		# mod: another that set it would replace the list, not add to it.
+		local share=${EPREFIX}/usr/share/${PN}
 		insinto /etc/${PN}/managed-settings.d
-		cat > "${T}"/spinner-to-status.json <<-EOF || die
+		cat > "${T}"/plugin-dirs.json <<-EOF || die
 		{
 			"env": {
-				"CLAUDE_CODE_PLUGIN_DIRS": "${EPREFIX}/usr/share/${PN}/spinner-to-status"
+				"CLAUDE_CODE_PLUGIN_DIRS": "${share}/spinner-to-status:${share}/full-width-replies"
 			}
 		}
 		EOF
-		doins "${T}"/spinner-to-status.json
+		doins "${T}"/plugin-dirs.json
 
 		# Unset tui lets Claude pick fullscreen. Pin the classic renderer.
 		cat > "${T}"/tui.json <<-EOF || die
@@ -100,6 +106,12 @@ src_install() {
 }
 
 pkg_postinst() {
+	if ! use settings; then
+		elog "To draw the replies at the full width of the terminal, add"
+		elog "${EPREFIX}/usr/share/${PN}/full-width-replies"
+		elog "to CLAUDE_CODE_PLUGIN_DIRS, a ':' list, in the env block of ~/.claude/settings.json"
+	fi
+
 	if ! grep -q DISABLE_INSTALLATION_CHECKS /etc/claude-code/managed-settings.json; then
 		ewarn "Ensure you run etc-update or dispatch-conf before executing claude."
 		ewarn "Failure to properly integrate changes to /etc/claude-code/managed-settings.json"
