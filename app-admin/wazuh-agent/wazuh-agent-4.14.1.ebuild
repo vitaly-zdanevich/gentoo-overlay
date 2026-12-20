@@ -335,8 +335,6 @@ src_compile() {
 	# Gentoo, so its generic Linux ones apply
 	mkdir "${T}"/defaults || die
 	sh gen_ossec.sh conf agent gentoo 0 /var/ossec > "${T}"/defaults/ossec.conf || die
-	# The logs of this host: journald, or the files in /var/log
-	sh add_localfiles.sh /var/ossec >> "${T}"/defaults/ossec.conf || die
 	grep -q '<address>MANAGER_IP</address>' "${T}"/defaults/ossec.conf || die "gen_ossec.sh did not generate ossec.conf"
 }
 
@@ -402,6 +400,14 @@ src_install() {
 	insinto /usr/share/${PN}
 	doins "${T}"/defaults/{ossec.conf,local_internal_options.conf}
 
+	# For pkg_postinst: add_localfiles.sh, with the files it reads, at their paths in the sources
+	insinto /usr/share/${PN}/localfiles
+	doins add_localfiles.sh VERSION.json
+	insinto /usr/share/${PN}/localfiles/src/init
+	doins src/init/{shared,inst-functions,template-select}.sh
+	insinto /usr/share/${PN}/localfiles/etc/templates/config/generic
+	doins -r etc/templates/config/generic/localfile-logs
+
 	# For pkg_config
 	exeinto /usr/libexec/${PN}
 	doexe src/init/register_configure_agent.sh
@@ -411,11 +417,30 @@ src_install() {
 	newinitd "${FILESDIR}"/${PN}.initd ${PN}
 }
 
+# ossec.conf, with the logs that the agent reads: journald, or the files in /var/log that exist, as the postinst of
+# the deb adds them on the host it installs to. Not in src_compile: there add_localfiles.sh finds the logs of the
+# build host, and as the user portage, which cannot see into /var/log/audit, readable only by root
+wazuh_install_ossec_conf() {
+	local conf=${T}/ossec.conf
+
+	cp "${EROOT}"/usr/share/${PN}/ossec.conf "${conf}" || die
+	if [[ -z ${ROOT} ]]; then
+		# A copy: add_localfiles.sh writes its temporary file into its own directory
+		cp -r "${EROOT}"/usr/share/${PN}/localfiles "${T}"/ || die
+		sh "${T}"/localfiles/add_localfiles.sh /var/ossec >> "${conf}" || die
+	else
+		ewarn "ossec.conf reads no logs: add_localfiles.sh finds the logs of the running system, not of ROOT."
+		ewarn "On the system of ${ROOT}, add them as root with:"
+		ewarn "  sh /usr/share/${PN}/localfiles/add_localfiles.sh /var/ossec >> /var/ossec/etc/ossec.conf"
+	fi
+	install -m 0660 -o root -g wazuh "${conf}" "${EROOT}"/var/ossec/etc/ || die
+}
+
 pkg_postinst() {
 	local etc=${EROOT}/var/ossec/etc
 
 	if [[ ! -e ${etc}/ossec.conf ]]; then
-		install -m 0660 -o root -g wazuh "${EROOT}"/usr/share/${PN}/ossec.conf "${etc}"/ || die
+		wazuh_install_ossec_conf
 	fi
 	if [[ ! -e ${etc}/local_internal_options.conf ]]; then
 		install -m 0640 -o root -g wazuh "${EROOT}"/usr/share/${PN}/local_internal_options.conf "${etc}"/ || die
