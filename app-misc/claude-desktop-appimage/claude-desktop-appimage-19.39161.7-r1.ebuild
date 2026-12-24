@@ -3,7 +3,7 @@
 
 EAPI=8
 
-inherit desktop optfeature xdg
+inherit desktop xdg
 
 # Upstream tags combine the packaging release with the Claude Desktop version.
 MY_REL="3.3.26"
@@ -29,7 +29,6 @@ REQUIRED_USE="elibc_glibc"
 RESTRICT="bindist mirror strip test"
 
 # Host libraries from DT_NEEDED across every ELF in the extracted AppImage.
-# PipeWire, used only by the native helper, is left optional (see pkg_postinst).
 RDEPEND="
 	|| ( llvm-runtimes/libgcc sys-devel/gcc:* )
 	app-accessibility/at-spi2-core:2
@@ -40,6 +39,7 @@ RDEPEND="
 	dev-libs/nss
 	media-libs/alsa-lib
 	media-libs/mesa[gbm(+)]
+	media-video/pipewire
 	net-print/cups
 	sys-apps/dbus
 	>=sys-libs/glibc-2.25
@@ -110,8 +110,6 @@ src_install() {
 
 pkg_postinst() {
 	xdg_pkg_postinst
-
-	optfeature "PipeWire support in the native helper" media-video/pipewire
 
 	elog "This is an unofficial repackaging of Claude Desktop."
 	elog "It is not affiliated with, endorsed by, or supported by Anthropic."
