@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE pkgmetadata SYSTEM "https://www.gentoo.org/dtd/metadata.dtd">
+<pkgmetadata>
+	<maintainer type="person">
+		<email>zdanevich.vitaly@ya.ru</email>
+		<name>Vitaly Zdanevich</name>
+	</maintainer>
+	<upstream>
+		<remote-id type="github">aaddrick/claude-desktop-debian</remote-id>
+		<bugs-to>https://github.com/aaddrick/claude-desktop-debian/issues</bugs-to>
+	</upstream>
+	<use>
+		<flag name="appimage">Install the raw AppImage instead of extracting it into /opt.</flag>
+	</use>
+</pkgmetadata>
