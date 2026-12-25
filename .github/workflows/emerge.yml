@@ -318,6 +318,29 @@ jobs:
 
       - name: Check Portage elog
         run: |
+          # linux-info's check_extra_config warns that it cannot check the kernel options when there is no .config,
+          # even with SKIP_KERNEL_CHECK and CHECKCONFIG_DONOTHING set: chromium-2.eclass calls it in pkg_pretend of
+          # Electron packages. The container never has a kernel config, so drop that one notice and keep the rest.
+          python3 - /var/log/portage/elog/* <<'EOF'
+          import pathlib, re, sys
+          notice = re.compile(
+              r"Unable to check for the following kernel config options due\n"
+              r"to absence of any configured kernel sources or compiled\n"
+              r"config:\n(?: - .*\n)*"
+              r"You're on your own to make sure they are set if needed\.\n")
+          for path in map(pathlib.Path, sys.argv[1:]):
+              if not path.is_file():
+                  continue
+              kept = []
+              for section in re.split(r'^(?=(?:QA|WARN|ERROR|INFO|LOG): \S+$)', path.read_text(), flags=re.M):
+                  header, _, body = notice.sub('', section).partition('\n')
+                  if body.strip():
+                      kept.append(header + '\n' + body)
+              if kept:
+                  path.write_text(''.join(kept))
+              else:
+                  path.unlink()
+          EOF
           if compgen -G '/var/log/portage/elog/*' > /dev/null; then
             echo 'Portage emitted QA, warning, or error messages:'
             cat /var/log/portage/elog/*
