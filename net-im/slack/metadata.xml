@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE pkgmetadata SYSTEM "https://www.gentoo.org/dtd/metadata.dtd">
+<pkgmetadata>
+	<maintainer type="person">
+		<email>zdanevich.vitaly@ya.ru</email>
+		<name>Vitaly Zdanevich</name>
+	</maintainer>
+	<longdescription lang="en">
+	Slack offers persistent chat rooms organized by topic,
+	as well as private groups and direct messaging.
+	All content inside Slack is searchable, including files, conversations,
+	and people.
+	</longdescription>
+	<use>
+		<flag name="headset">
+			Sync the mute of huddles with the mute button and the mute light of USB headsets
+			with HID telephony controls
+		</flag>
+	</use>
+	<upstream>
+		<doc>https://slack.com/intl/en-us/help</doc>
+	</upstream>
+</pkgmetadata>
