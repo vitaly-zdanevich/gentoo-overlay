@@ -24,11 +24,14 @@ S="${WORKDIR}"
 LICENSE="all-rights-reserved Apache-2.0 MIT"
 SLOT="0"
 KEYWORDS="-* ~amd64 ~arm64"
-IUSE="appimage"
+IUSE="appimage wayland"
 REQUIRED_USE="elibc_glibc"
 RESTRICT="bindist mirror strip test"
 
 # Host libraries from DT_NEEDED across every ELF in the extracted AppImage.
+# The native helper links libpipewire for screen capture and remote control
+# through the desktop portal, which only Wayland sessions need; without it,
+# Portage reports that soname as unresolved, and the rest of the app works.
 RDEPEND="
 	|| ( llvm-runtimes/libgcc sys-devel/gcc:* )
 	app-accessibility/at-spi2-core:2
@@ -39,7 +42,6 @@ RDEPEND="
 	dev-libs/nss
 	media-libs/alsa-lib
 	media-libs/mesa[gbm(+)]
-	media-video/pipewire
 	net-print/cups
 	sys-apps/dbus
 	>=sys-libs/glibc-2.25
@@ -59,6 +61,7 @@ RDEPEND="
 	x11-libs/pango
 	x11-misc/xdg-utils
 	appimage? ( sys-fs/fuse:3 )
+	wayland? ( media-video/pipewire )
 "
 
 QA_PREBUILT="*"
