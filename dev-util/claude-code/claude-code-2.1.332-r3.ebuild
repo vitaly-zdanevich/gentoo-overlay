@@ -61,7 +61,9 @@ src_prepare() {
 	# the footer. Bun runs compiled bytecode beside that source, so the script
 	# edits the source and clears the bytecode of each module it edits. It also
 	# pins the old renderer, which it patches, over the new one that a server
-	# flag can turn on. Code it does not find stays unpatched.
+	# flag can turn on, and hides the name of a named session in the upper
+	# rule, with the rule under the prompt that comes with it. Code it does not
+	# find stays unpatched.
 	"${EPYTHON}" "${FILESDIR}"/claude-code-drop-bottom-border.py claude ||
 		ewarn "drop-bottom-border: some code was not found in this release; it stays unpatched"
 }

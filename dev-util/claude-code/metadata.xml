@@ -11,7 +11,8 @@
 	<longdescription>
 		Claude Code is an agentic coding tool that lives in your terminal.
 		Up to 2.1.337 this package drops the bottom rule of the prompt, the
-		blank row above the prompt and the blank row under its footer. From
+		blank row above the prompt and the blank row under its footer, and
+		keeps the name of a named session out of the prompt's rules. From
 		2.1.339 the executable is compiled ahead of time, so it is installed
 		as it is.
 		It installs full-width-replies, a mod that draws the replies without

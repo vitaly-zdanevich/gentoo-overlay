@@ -25,6 +25,12 @@ row instead, as the fullscreen renderer does there:
   patched, so the old one is pinned.
 These go together: when one is not found, none is made.
 
+A session with a name, as /rename gives it, draws the prompt in another
+layout: the name in the upper rule, and a rule under the prompt. The prompt
+asks for that name banner as an embedded prompt does, which hides the name,
+so a named session draws the prompt as an unnamed one. The banner of an
+agent or a tmux hint does not depend on it, and stays.
+
 The file stays the same size.
 
 Minified names change on every release, so the patterns match the shape of
@@ -145,6 +151,21 @@ FILLS_DONE = re.compile(
     rb'get lastFrameFillsCurrentViewport\(\)\{let ' + IDENT + rb'=[^;]{0,120};'
     rb'return this\.frontFrame\.screen\.height>0&&' + IDENT + rb'\(this\.frontFrame\)'
     rb'&&this\.frontFrame\.viewport\.height-1=='
+)
+
+
+# The name banner of the prompt, in 2.1.332:
+# Ime={hideSessionTitle:gt},Fr[384]=gt,Fr[385]=Ime;else Ime=Fr[385];let Dme=Drr(Ime),tC=eC??nQe??Dme,
+# where gt is the embedded prop of the prompt; tC is the agent, the tmux hint or the session name.
+BANNER = re.compile(
+    rb'(?<![\w$.])(' + IDENT + rb')=\{hideSessionTitle:(' + IDENT + rb')\},(' + IDENT + rb')\[\d+\]=\2,\3\[\d+\]=\1;'
+    rb'else \1=\3\[\d+\];let (' + IDENT + rb')=' + IDENT + rb'\(\1\),' + IDENT + rb'=' + IDENT + rb'\?\?' + IDENT
+    + rb'\?\?\4[,;]'
+)
+BANNER_DONE = re.compile(
+    rb'(?<![\w$.])(' + IDENT + rb')=\{hideSessionTitle:!0 *\},(' + IDENT + rb')\[\d+\]=' + IDENT + rb',\2\[\d+\]=\1;'
+    rb'else \1=\2\[\d+\];let (' + IDENT + rb')=' + IDENT + rb'\(\1\),' + IDENT + rb'=' + IDENT + rb'\?\?' + IDENT
+    + rb'\?\?\3[,;]'
 )
 
 
@@ -343,6 +364,18 @@ def patch_cursor_row(data):
     return 'cursor row removed', [start for start, _end, _replacement in planned]
 
 
+def patch_session_banner(data):
+    '''The session name in the upper rule, and the rule under a named prompt: (result, offsets) or (error, None).'''
+    found = list(BANNER.finditer(data))
+    if not found and len(list(BANNER_DONE.finditer(data))) == 1:
+        return 'session name banner already hidden', []
+    if len(found) != 1:
+        return 'session name banner not found', None
+    start, end = found[0].span(2)
+    data[start:end] = b'!0' + b' ' * (end - start - 2)
+    return 'session name banner hidden', [start]
+
+
 def main(path):
     with open(path, 'rb') as handle:
         data = bytearray(handle.read())
@@ -354,7 +387,7 @@ def main(path):
     base, modules_off, modules_len, flags = found
     status = 0
     edited = []
-    for patch in (patch_prompt, patch_cursor_row):
+    for patch in (patch_prompt, patch_cursor_row, patch_session_banner):
         work = bytearray(data)
         result, offsets = patch(work)
         if offsets is None:
