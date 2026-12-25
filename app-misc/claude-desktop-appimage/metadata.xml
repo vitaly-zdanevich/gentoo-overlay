@@ -10,7 +10,7 @@
 		<bugs-to>https://github.com/aaddrick/claude-desktop-debian/issues</bugs-to>
 	</upstream>
 	<use>
-		<flag name="appimage">Install the raw AppImage instead of extracting it into /opt.</flag>
+		<flag name="appimage">Install the raw AppImage, mounted with FUSE on each launch, instead of extracting it into /opt.</flag>
 		<flag name="wayland">Pull in <pkg>media-video/pipewire</pkg>, which the native helper links for screen capture and remote control on Wayland.</flag>
 	</use>
 </pkgmetadata>
